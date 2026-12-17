@@ -572,7 +572,7 @@ foreach($t in $Tweaks){
   $gh.Font=New-Object Drawing.Font("Segoe UI",9,[Drawing.FontStyle]::Bold);$gh.Padding=[Windows.Forms.Padding]::new(10,4,0,0)
   $gh.Tag=[pscustomobject]@{Kind="TayTweakGroupHeader";Group=$t.Group;FilterVisible=$true};$tweakPanel.Controls.Add($gh);[void]$tweakGroupHeaders.Add($gh);[void]$tweakLayoutItems.Add($gh);$lastGroup=$t.Group
  }
- $card=New-Object Windows.Forms.Panel;$card.BackColor=[Drawing.Color]::FromArgb(20,20,25);$card.BorderStyle=[Windows.Forms.BorderStyle]::FixedSingle
+ $card=New-Object Windows.Forms.Panel;$card.BackColor=[Drawing.Color]::FromArgb(20,20,25);$card.BorderStyle=[Windows.Forms.BorderStyle]::None
  $cb=New-Object Windows.Forms.CheckBox;$cb.Text=$t.Name;$cb.Checked=$t.Default;$cb.Location=[Drawing.Point]::new(11,9)
  $cb.Size=[Drawing.Size]::new(250,42);$cb.Font=New-Object Drawing.Font("Segoe UI",9,[Drawing.FontStyle]::Bold)
  $cb.ForeColor=if($t.Advanced){[Drawing.Color]::FromArgb(255,190,115)}else{[Drawing.Color]::FromArgb(242,242,246)}
@@ -1159,6 +1159,13 @@ $script:TayCardBorder={
  $pen.Dispose();$path.Dispose()
 }
 foreach($panel in @($usageInfo,$usageChart)+@($usageGaugePanels.Values)){$panel.Add_Paint($script:TayCardBorder)}
+foreach($tweakCard in @($tweakCards)){
+ $tweakCard.Add_Paint($script:TayCardBorder)
+ $tweakCard.Add_SizeChanged({param($sender,$e);SetTayRounded $sender 12})
+ SetTayRounded $tweakCard 12
+ $tweakCard.Add_MouseEnter({param($sender,$e);$sender.BackColor=[Drawing.Color]::FromArgb(29,25,31)})
+ $tweakCard.Add_MouseLeave({param($sender,$e);$sender.BackColor=[Drawing.Color]::FromArgb(20,20,25)})
+}
 $form.Add_Shown({
  SetTayDashboardLayout
  $resizeGrip.BringToFront()
