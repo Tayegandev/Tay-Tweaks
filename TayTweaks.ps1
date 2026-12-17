@@ -1,6 +1,9 @@
-﻿Add-Type -AssemblyName System.Windows.Forms
-Add-Type -AssemblyName System.Drawing
-[System.Windows.Forms.Application]::EnableVisualStyles()
+param(
+    [switch]$CliList,
+    [string[]]$CliApply = @(),
+    [switch]$CliUndo,
+    [switch]$CreateRestorePoint
+)
 
 $DataDir = Join-Path $env:ProgramData "TayTweaks"
 $BackupFile = Join-Path $DataDir "last-session.json"
@@ -236,8 +239,14 @@ function UndoSnapshot([array]$snap) {
  } catch {Log "Undo issue: $($_.Exception.Message)"} }
 }
 function RestorePoint {
- try { Checkpoint-Computer -Description "Tay Tweaks safety point" -RestorePointType MODIFY_SETTINGS -ErrorAction Stop; return $true }
- catch { Log "Restore point failed: $($_.Exception.Message)";[System.Windows.Forms.MessageBox]::Show("Windows could not create a restore point, so no tweaks will be applied.`r`nEnable System Protection for the Windows drive. Windows may also limit restore points to one per 24 hours.`r`n`r`n$($_.Exception.Message)","Restore point required","OK","Warning")|Out-Null;return $false }
+ try {
+  Checkpoint-Computer -Description "Tay Tweaks safety point" -RestorePointType MODIFY_SETTINGS -ErrorAction Stop
+  Log "Optional restore point created."
+  return $true
+ } catch {
+  Log "Optional restore point unavailable: $($_.Exception.Message)"
+  return $false
+ }
 }
 function ShowOutput([string]$title,[string]$content) {
  $w=New-Object System.Windows.Forms.Form;$w.Text=$title;$w.Size=New-Object System.Drawing.Size(800,560);$w.StartPosition="CenterParent";$w.BackColor=[System.Drawing.Color]::FromArgb(8,8,10)
@@ -247,6 +256,83 @@ function RunOutput([string]$title,[string]$cmd) { try {$o=& powershell.exe -NoPr
 
 # Load custom window icon when a companion ICO is present; EXE icon is embedded at build time.
 $script:TayIconPath=Join-Path ([AppDomain]::CurrentDomain.BaseDirectory) 'TayTweaks.ico'
+
+# Rust UI bridge: expose the existing tweak catalog and transactional apply/undo engine.
+function WriteCliResult($value, [int]$code = 0) {
+    $value | ConvertTo-Json -Depth 10 -Compress
+    exit $code
+}
+if ($CliList) {
+    $catalog = @($Tweaks | ForEach-Object {
+        [pscustomobject]@{
+            Id=[string]$_.Id; Name=[string]$_.Name; Group=[string]$_.Group
+            Default=[bool]$_.Default; Advanced=[bool]$_.Advanced; Desc=[string]$_.Desc
+        }
+    })
+    WriteCliResult $catalog
+}
+if ($CliUndo) {
+    try {
+        if (-not (Test-Path -LiteralPath $BackupFile)) { throw "No saved session exists yet." }
+        $saved = Get-Content -LiteralPath $BackupFile -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+        UndoSnapshot @($saved.Snapshot)
+        Remove-Item -LiteralPath $AppliedFile -Force -ErrorAction SilentlyContinue
+        Log "Last session undone from Rust UI."
+        WriteCliResult ([pscustomobject]@{Success=$true;Message="Previous registry values restored."})
+    } catch {
+        Log "CLI undo failed: $($_.Exception.Message)"
+        WriteCliResult ([pscustomobject]@{Success=$false;Message=$_.Exception.Message}) 2
+    }
+}
+if (@($CliApply).Count -gt 0) {
+    try {
+        $selected = @($Tweaks | Where-Object { $CliApply -contains $_.Id })
+        if ($selected.Count -eq 0) { throw "No matching tweak IDs were selected." }
+        if ($CreateRestorePoint -and -not (RestorePoint)) {
+            throw "Windows could not create a restore point. No tweaks were changed. You can turn off the optional restore-point checkbox and retry."
+        }
+        New-Item -ItemType Directory -Path $DataDir -Force | Out-Null
+        $allChanges = @()
+        foreach ($t in $selected) { $allChanges += @($t.Changes) }
+        $sessionSnapshot = Snapshot $allChanges
+        ([pscustomobject]@{
+            Created=(Get-Date).ToString("o")
+            Tweaks=@($selected | ForEach-Object { $_.Id })
+            Snapshot=$sessionSnapshot
+        } | ConvertTo-Json -Depth 10) | Set-Content -LiteralPath $BackupFile -Encoding UTF8
+        $succeeded = @()
+        $failed = @()
+        foreach ($t in $selected) {
+            $oneSnapshot = Snapshot @($t.Changes)
+            try {
+                foreach ($change in $t.Changes) { ApplyValue $change }
+                $succeeded += [string]$t.Id
+                Log "Applied tweak: $($t.Id)"
+            } catch {
+                UndoSnapshot $oneSnapshot
+                $failed += [pscustomobject]@{Id=[string]$t.Id;Name=[string]$t.Name;Reason=$_.Exception.Message}
+                Log "Tweak failed and rolled back [$($t.Id)]: $($_.Exception.Message)"
+            }
+        }
+        ([pscustomobject]@{Updated=(Get-Date).ToString("o");Tweaks=$succeeded} |
+            ConvertTo-Json -Depth 5) | Set-Content -LiteralPath $AppliedFile -Encoding UTF8
+        WriteCliResult ([pscustomobject]@{
+            Success=($failed.Count -eq 0)
+            Applied=$succeeded
+            Failed=$failed
+            Message=("$($succeeded.Count) applied; $($failed.Count) failed. Previous values are saved for Undo.")
+        }) $(if($failed.Count -gt 0){1}else{0})
+    } catch {
+        Log "CLI apply failed: $($_.Exception.ToString())"
+        WriteCliResult ([pscustomobject]@{Success=$false;Message=$_.Exception.Message}) 2
+    }
+}
+
+# Load WinForms only for the legacy UI path. The Rust app uses the CLI bridge above.
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+[System.Windows.Forms.Application]::EnableVisualStyles()
+
 $form=New-Object System.Windows.Forms.Form;$form.Text="Tay Tweaks";try{if(Test-Path $script:TayIconPath){$form.Icon=New-Object System.Drawing.Icon($script:TayIconPath)}else{$exePath=[System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName;if([IO.Path]::GetFileName($exePath) -ieq 'TayTweaks.exe'){$form.Icon=[System.Drawing.Icon]::ExtractAssociatedIcon($exePath)}}}catch{};$form.Size=New-Object System.Drawing.Size(1150,835);$form.MinimumSize=New-Object System.Drawing.Size(1060,730);$form.StartPosition="CenterScreen";$form.WindowState="Normal";$form.MaximizeBox=$true;$form.MinimizeBox=$true;$form.BackColor=[System.Drawing.Color]::FromArgb(8,8,10);$form.ForeColor=[System.Drawing.Color]::FromArgb(235,238,244);$form.Font=New-Object System.Drawing.Font("Segoe UI",9)
 # v7 design draft: custom frame replaces the OS caption, while retaining the ordinary WinForms backend.
 Add-Type -TypeDefinition @'
@@ -867,9 +953,9 @@ ToolButton $netTab "Renew DHCP address" "May briefly disconnect you; only use fo
  if($c -eq [System.Windows.Forms.DialogResult]::Yes){$o=(& ipconfig.exe /release 2>&1|Out-String);$o+="`r`n"+(& ipconfig.exe /renew 2>&1|Out-String);Log "DHCP renew requested.";ShowOutput "DHCP renew result" $o}
 }
 $about=New-Object System.Windows.Forms.Label;$about.Location=[System.Drawing.Point]::new(24,24);$about.Size=New-Object System.Drawing.Size(870,450);$about.Font=New-Object System.Drawing.Font("Segoe UI",11)
-$about.Text="TAY TWEAKS v9.0`r`n`r`nBuilt for Windows 10/11, including older systems such as Intel Core i5-4590 / 16 GB RAM / Intel HD 4600.`r`n`r`nInspired by common categories found in public PC optimization tools; this is an original implementation, not copied proprietary code.`r`n`r`nSafety:`r`n• Administrator mode for system actions.`r`n• A successful restore point is required before registry tweaks.`r`n• Previous values of modified registry entries are saved for Undo.`r`n• Cleanup/network actions confirm potentially destructive actions.`r`n`r`nReality check:`r`n• No tweak guarantees more FPS or lower ping.`r`n• Avoid disabling Defender, Windows Update, or random services.`r`n• Intel HD 4600 is an older integrated GPU; in-game settings and background apps usually matter more than obscure registry edits.`r`n• Usage readings depend on Windows drivers; CPU/GPU temperatures may not be exposed.`r`n`r`nBackup/log path: $DataDir"
+$about.Text="TAY TWEAKS v9.0`r`n`r`nBuilt for Windows 10/11, including older systems such as Intel Core i5-4590 / 16 GB RAM / Intel HD 4600.`r`n`r`nInspired by common categories found in public PC optimization tools; this is an original implementation, not copied proprietary code.`r`n`r`nSafety:`r`n• Administrator mode for system actions.`r`n• A restore point is optional; registry snapshots are saved for Undo.`r`n• Previous values of modified registry entries are saved for Undo.`r`n• Cleanup/network actions confirm potentially destructive actions.`r`n`r`nReality check:`r`n• No tweak guarantees more FPS or lower ping.`r`n• Avoid disabling Defender, Windows Update, or random services.`r`n• Intel HD 4600 is an older integrated GPU; in-game settings and background apps usually matter more than obscure registry edits.`r`n• Usage readings depend on Windows drivers; CPU/GPU temperatures may not be exposed.`r`n`r`nBackup/log path: $DataDir"
 $about.ForeColor=[System.Drawing.Color]::FromArgb(210,214,223);$aboutTab.Controls.Add($about)
-$status=New-Object System.Windows.Forms.Label;$status.Text="Ready • Administrator mode • Restore point required before tweaks";$status.Location=[System.Drawing.Point]::new(22,683);$status.Size=New-Object System.Drawing.Size(900,28);$status.Anchor="Bottom,Left,Right";$status.ForeColor=[System.Drawing.Color]::FromArgb(195,199,210);$form.Controls.Add($status)
+$status=New-Object System.Windows.Forms.Label;$status.Text="Ready • Administrator mode • Restore point optional";$status.Location=[System.Drawing.Point]::new(22,683);$status.Size=New-Object System.Drawing.Size(900,28);$status.Anchor="Bottom,Left,Right";$status.ForeColor=[System.Drawing.Color]::FromArgb(195,199,210);$form.Controls.Add($status)
 function BottomButton([string]$text,[int]$x,[int]$width){$b=New-Object System.Windows.Forms.Button;$b.Text=$text;$b.Location=[System.Drawing.Point]::new($x,720);$b.Size=New-Object System.Drawing.Size($width,44);$b.Anchor="Bottom,Left";$b.FlatStyle="Flat";$b.FlatAppearance.BorderSize=0;$b.BackColor=[System.Drawing.Color]::FromArgb(255,92,35);$b.ForeColor=[System.Drawing.Color]::FromArgb(20,20,24);$b.Font=New-Object System.Drawing.Font("Segoe UI",9,[System.Drawing.FontStyle]::Bold);$form.Controls.Add($b);return $b}
 $apply=BottomButton "Apply selected tweaks" 22 180;$restore=BottomButton "Create restore point" 214 170;$undo=BottomButton "Undo last session" 396 160;$logs=BottomButton "Open logs/backups" 568 160;$exit=BottomButton "Exit" 740 100
 $apply.Add_Click({
