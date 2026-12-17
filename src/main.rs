@@ -181,12 +181,12 @@ impl TayTweaksApp {
         }
     }
 
-    fn filtered<'a>(&'a self) -> Vec<&'a Tweak> {
+    fn filtered(&self) -> Vec<Tweak> {
         self.tweaks.iter().filter(|t| {
             let category_ok = self.category == "All categories" || self.category == t.group;
             let q = self.filter.trim().to_lowercase();
             category_ok && (q.is_empty() || t.name.to_lowercase().contains(&q) || t.desc.to_lowercase().contains(&q) || t.group.to_lowercase().contains(&q))
-        }).collect()
+        }).cloned().collect()
     }
 }
 
