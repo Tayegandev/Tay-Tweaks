@@ -18,11 +18,11 @@ jobs:
         shell: pwsh
         run: |
           $tokens = $null
-          $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path ./TayTweaks.ps1), [ref]$tokens, [ref]$errors) | Out-Null
-          if ($errors.Count -gt 0) {
-            $errors | ForEach-Object { Write-Host $_.ToString() }
-            throw "PowerShell parser found $($errors.Count) syntax error(s)."
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path ./TayTweaks.ps1), [ref]$tokens, [ref]$parseErrors) | Out-Null
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | ForEach-Object { Write-Host $_.ToString() }
+            throw "PowerShell parser found $($parseErrors.Count) syntax error(s)."
           }
       - name: Install PS2EXE
         shell: pwsh
