@@ -190,7 +190,7 @@ function UndoSnapshot([array]$snap) {
   if($s.Exists) { if(-not(Test-Path -LiteralPath $s.Path)){New-Item -Path $s.Path -Force -ErrorAction Stop|Out-Null};$kind=if($s.Kind){[string]$s.Kind}else{"String"};New-ItemProperty -LiteralPath $s.Path -Name $s.Name -PropertyType $kind -Value $s.Value -Force -ErrorAction Stop|Out-Null }
   elseif(Test-Path -LiteralPath $s.Path){Remove-ItemProperty -LiteralPath $s.Path -Name $s.Name -ErrorAction Stop}
  } catch {$message="[$($s.Path)] $($s.Name): $($_.Exception.Message)";[void]$errors.Add($message);Log "Undo issue: $message"} }
- return ,@($errors)
+ return $errors.ToArray()
 }
 function RestorePoint {
  try {Checkpoint-Computer -Description "Tay Tweaks safety point" -RestorePointType MODIFY_SETTINGS -ErrorAction Stop;Log "Restore point created.";return $true}
@@ -204,8 +204,10 @@ function ConfirmTayDialog([string]$title,[string]$message,[string]$yesText="Yes"
  $bar=New-Object Windows.Forms.Panel;$bar.Dock="Top";$bar.Height=5;$bar.BackColor=$accent;$dlg.Controls.Add($bar)
  $heading=New-Object Windows.Forms.Label;$heading.Text=$title.ToUpper();$heading.Location=[Drawing.Point]::new(26,24);$heading.Size=[Drawing.Size]::new(460,32)
  $heading.Font=New-Object Drawing.Font("Segoe UI",14,[Drawing.FontStyle]::Bold);$heading.ForeColor=$accent;$dlg.Controls.Add($heading)
- $body=New-Object Windows.Forms.Label;$body.Text=$message;$body.Location=[Drawing.Point]::new(28,68);$body.Size=[Drawing.Size]::new(464,112)
- $body.Font=New-Object Drawing.Font("Segoe UI",10);$body.ForeColor=[Drawing.Color]::FromArgb(220,222,230);$dlg.Controls.Add($body)
+ $body=New-Object Windows.Forms.TextBox;$body.Text=$message;$body.Location=[Drawing.Point]::new(28,68);$body.Size=[Drawing.Size]::new(464,112)
+ $body.Multiline=$true;$body.ReadOnly=$true;$body.ScrollBars="Vertical";$body.BorderStyle="None"
+ $body.BackColor=[Drawing.Color]::FromArgb(17,17,21);$body.Font=New-Object Drawing.Font("Segoe UI",10)
+ $body.ForeColor=[Drawing.Color]::FromArgb(220,222,230);$dlg.Controls.Add($body)
  $yes=New-Object Windows.Forms.Button;$yes.Text=$yesText;$yes.Size=[Drawing.Size]::new(190,38);$yes.Location=[Drawing.Point]::new(112,210)
  $yes.FlatStyle="Flat";$yes.FlatAppearance.BorderSize=0;$yes.BackColor=$accent;$yes.ForeColor=[Drawing.Color]::FromArgb(18,18,20)
  $yes.Font=New-Object Drawing.Font("Segoe UI",9,[Drawing.FontStyle]::Bold);$yes.DialogResult=[Windows.Forms.DialogResult]::Yes;$dlg.Controls.Add($yes)
