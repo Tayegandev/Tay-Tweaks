@@ -1113,7 +1113,7 @@ $themePicker=New-Object System.Windows.Forms.ComboBox;$themePicker.DropDownStyle
 $themePicker.Add_SelectedIndexChanged({$script:ThemeName=[string]$themePicker.SelectedItem;SaveTheme;ApplyTheme})
 PageLabel $settingsTab 'UPDATES / GITHUB' 24 162 | Out-Null
 $updateStatus=PageLabel $settingsTab 'Update status: Not checked' 24 205
-$script:AppVersion=[version]'9.0.1';$script:UpdateUrl='https://raw.githubusercontent.com/Tayegandev/Tay-Tweaks/main/latest.json';$script:UpdateBusy=$false
+$script:AppVersion=[version]'9.0.2';$script:UpdateUrl='https://raw.githubusercontent.com/Tayegandev/Tay-Tweaks/main/latest.json';$script:UpdateBusy=$false
 function CheckTayUpdates([bool]$showNoUpdates=$false){
  if($script:UpdateBusy){return};$script:UpdateBusy=$true
  try{
@@ -1127,12 +1127,12 @@ function CheckTayUpdates([bool]$showNoUpdates=$false){
   if(([string]$json.download_url) -notmatch '^https://github\.com/Tayegandev/Tay-Tweaks/releases/download/'){throw 'Update URL is not an approved GitHub release asset.'}
   $appExe=[System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
   if([IO.Path]::GetFileName($appExe) -ine 'TayTweaks.exe'){throw 'Automatic installation requires running the compiled TayTweaks.exe.'}
-  $helper=Join-Path (Split-Path $appExe) 'TayUpdater.ps1';if(-not(Test-Path $helper)){throw 'TayUpdater.ps1 missing beside TayTweaks.exe. Use the full release package.'}
+  $helper=Join-Path (Split-Path $appExe) 'TayUpdater.exe';if(-not(Test-Path -LiteralPath $helper)){throw 'TayUpdater.exe is missing beside TayTweaks.exe. Extract the complete release ZIP.'}
   $stage=Join-Path $env:TEMP ('TayTweaks-update-'+[guid]::NewGuid().ToString('N'));New-Item -ItemType Directory -Force -Path $stage|Out-Null
-  $download=Join-Path $stage 'TayTweaks.exe';$wc=New-Object System.Net.WebClient;$wc.Headers.Add('User-Agent','TayTweaks-Updater/6.0');$wc.DownloadFile([string]$json.download_url,$download);$wc.Dispose()
+  $download=Join-Path $stage 'TayTweaks.exe';$wc=New-Object System.Net.WebClient;$wc.Headers.Add('User-Agent','TayTweaks-Updater/9.0');$wc.DownloadFile([string]$json.download_url,$download);$wc.Dispose()
   $hash=(Get-FileHash -Algorithm SHA256 -LiteralPath $download).Hash;if($hash -ine ([string]$json.sha256).Trim()){throw 'SHA-256 mismatch. Update rejected.'}
-  $args='-NoProfile -ExecutionPolicy Bypass -File "'+$helper+'" -PidToWait '+$PID+' -Source "'+$download+'" -Destination "'+$appExe+'" -ExpectedHash '+$hash
-  Start-Process -FilePath 'powershell.exe' -ArgumentList $args -Verb RunAs -ErrorAction Stop
+  $args='-PidToWait '+$PID+' -Source "'+$download+'" -Destination "'+$appExe+'" -ExpectedHash '+$hash
+  Start-Process -FilePath $helper -ArgumentList $args -Verb RunAs -ErrorAction Stop
   $form.Close()
  }catch{$updateStatus.Text='Update check/install failed';Log "Updater: $($_.Exception.Message)";if($showNoUpdates){[System.Windows.Forms.MessageBox]::Show($_.Exception.Message,'Tay Tweaks Update','OK','Warning')|Out-Null}}
  finally{$script:UpdateBusy=$false}
