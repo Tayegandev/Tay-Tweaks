@@ -615,10 +615,12 @@ function ApplyTayTweakFilters {
   $matchText=([string]::IsNullOrWhiteSpace($query) -or $text.IndexOf($query,[StringComparison]::OrdinalIgnoreCase) -ge 0)
   $matchGroup=($category -eq "All categories" -or $t.Group -eq $category)
   $card.Tag.FilterVisible=($matchText -and $matchGroup)
+  $card.Visible=$card.Tag.FilterVisible
  }
  foreach($header in @($tweakGroupHeaders)){
   $group=[string]$header.Tag.Group
   $header.Tag.FilterVisible=(@($tweakCards|Where-Object{$_.Tag.Tweak.Group -eq $group -and $_.Tag.FilterVisible}).Count -gt 0)
+  $header.Visible=$header.Tag.FilterVisible
  }
  SetTayTweakGridLayout
 }
