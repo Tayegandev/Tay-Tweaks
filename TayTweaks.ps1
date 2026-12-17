@@ -497,6 +497,8 @@ $setHigh.Add_Click({if($gameList.SelectedItem -notmatch '\(PID (\d+)\)'){ $gameS
 $setNormal.Add_Click({if($gameList.SelectedItem -notmatch '\(PID (\d+)\)'){ $gameStatus.Text="Select a running process first.";return };$pidGame=[int]$Matches[1];try{$pr=Get-Process -Id $pidGame -ErrorAction Stop;$pr.PriorityClass=[System.Diagnostics.ProcessPriorityClass]::Normal;$gameStatus.Text="$($pr.ProcessName) restored to Normal priority.";Log "Restored Normal priority for $($pr.ProcessName) PID $pidGame"}catch{$gameStatus.Text="Could not restore priority: $($_.Exception.Message)"}})
 $refreshGames.PerformClick()
 
+function ProcessPageLabel($page,[string]$text,[int]$x,[int]$y,[int]$w=770){$l=New-Object Windows.Forms.Label;$l.Text=$text;$l.Location=[Drawing.Point]::new($x,$y);$l.Size=[Drawing.Size]::new($w,32);$l.ForeColor=[Drawing.Color]::Gainsboro;$page.Controls.Add($l);return $l}
+function ProcessPageButton($page,[string]$text,[int]$x,[int]$y,[scriptblock]$action){$b=New-Object Windows.Forms.Button;$b.Text=$text;$b.Location=[Drawing.Point]::new($x,$y);$b.Size=[Drawing.Size]::new(340,37);$b.FlatStyle='Flat';$b.FlatAppearance.BorderSize=0;$b.BackColor=[Drawing.Color]::FromArgb(255,112,54);$b.ForeColor=[Drawing.Color]::Black;$b.Add_Click($action);$page.Controls.Add($b);return $b}
 # Process Lowering uses temporary priority changes only; it never terminates processes.
 $processTitle=New-Object Windows.Forms.Label;$processTitle.Text='PROCESS LOWERING';$processTitle.Location=[Drawing.Point]::new(24,22);$processTitle.Size=[Drawing.Size]::new(760,36)
 $processTitle.Font=New-Object Drawing.Font('Segoe UI',18,[Drawing.FontStyle]::Bold);$processTitle.ForeColor=[Drawing.Color]::FromArgb(255,112,54);$processTab.Controls.Add($processTitle)
@@ -534,13 +536,13 @@ $processNormal.Add_Click({
  }catch{$processStatus.Text="Could not change priority: $($_.Exception.Message)"}
 })
 $processRefresh.PerformClick()
-PageButton $processTab 'Open Startup Apps' 28 360 {Start-Process 'ms-settings:startupapps'} | Out-Null
+ProcessPageButton $processTab 'Open Startup Apps' 28 360 {Start-Process 'ms-settings:startupapps'} | Out-Null
 PageButton $processTab 'Open Task Manager' 390 360 {Start-Process taskmgr.exe} | Out-Null
 PageButton $processTab 'CPU process report' 28 430 {
  try{$rows=Get-Process -ErrorAction SilentlyContinue|Sort-Object CPU -Descending|Select-Object -First 30 ProcessName,Id,@{N='CPU_seconds';E={[math]::Round($_.CPU,1)}},@{N='RAM_MB';E={[math]::Round($_.WorkingSet64/1MB,1)}};ShowOutput 'CPU / RAM process report' ($rows|Format-Table -AutoSize|Out-String)}
  catch{ShowOutput 'Process report error' $_.Exception.Message}
 } | Out-Null
-PageLabel $processTab 'Process priority is temporary. Startup apps should be disabled only when you recognize them and know they are not needed.' 28 500 | Out-Null
+ProcessPageLabel $processTab 'Process priority is temporary. Startup apps should be disabled only when you recognize them and know they are not needed.' 28 500 | Out-Null
 
 
 $homeTitle=New-Object System.Windows.Forms.Label;$homeTitle.Text="TAY TWEAKS";$homeTitle.Location=[System.Drawing.Point]::new(28,24);$homeTitle.Size=[System.Drawing.Size]::new(800,50);$homeTitle.Font=New-Object System.Drawing.Font("Segoe UI",26,[System.Drawing.FontStyle]::Bold);$homeTitle.ForeColor=[System.Drawing.Color]::FromArgb(255,92,35);$homeTab.Controls.Add($homeTitle)
