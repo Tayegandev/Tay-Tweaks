@@ -32,7 +32,7 @@ jobs:
         run: |
           if (!(Test-Path ./TayTweaks.ps1)) { throw 'TayTweaks.ps1 is missing from repository root' }
           if (!(Test-Path ./TayUpdater.ps1)) { throw 'TayUpdater.ps1 is missing from repository root' }
-          Invoke-PS2EXE -inputFile ./TayTweaks.ps1 -outputFile ./TayTweaks.exe -noConsole -requireAdmin -iconFile ./TayTweaks.ico -title 'Tay Tweaks' -product 'Tay Tweaks' -version '9.0.0.0'
+          Invoke-PS2EXE -inputFile ./TayTweaks.ps1 -outputFile ./TayTweaks.exe -noConsole -requireAdmin -iconFile ./TayTweaks.ico -title 'Tay Tweaks' -product 'Tay Tweaks' -version '9.0.2.0'
           if (!(Test-Path ./TayTweaks.exe)) { throw 'EXE was not created' }
       - name: Upload test artifact
         uses: actions/upload-artifact@v4
