@@ -191,8 +191,31 @@ function UndoSnapshot([array]$snap) {
  } catch {Log "Undo issue: $($_.Exception.Message)"} }
 }
 function RestorePoint {
- try { Checkpoint-Computer -Description "Tay Tweaks safety point" -RestorePointType MODIFY_SETTINGS -ErrorAction Stop; return $true }
- catch { Log "Restore point failed: $($_.Exception.Message)";[System.Windows.Forms.MessageBox]::Show("Windows could not create a restore point, so no tweaks will be applied.`r`nEnable System Protection for the Windows drive. Windows may also limit restore points to one per 24 hours.`r`n`r`n$($_.Exception.Message)","Restore point required","OK","Warning")|Out-Null;return $false }
+ try {Checkpoint-Computer -Description "Tay Tweaks safety point" -RestorePointType MODIFY_SETTINGS -ErrorAction Stop;Log "Restore point created.";return $true}
+ catch {Log "Restore point unavailable: $($_.Exception.Message)";return $false}
+}
+function ConfirmTayDialog([string]$title,[string]$message,[string]$yesText="Yes",[string]$noText="No") {
+ $dlg=New-Object Windows.Forms.Form;$dlg.Text=$title;$dlg.Size=[Drawing.Size]::new(520,270);$dlg.MinimumSize=$dlg.Size
+ $dlg.StartPosition="CenterParent";$dlg.FormBorderStyle="None";$dlg.BackColor=[Drawing.Color]::FromArgb(17,17,21)
+ $dlg.ForeColor=[Drawing.Color]::FromArgb(240,242,247);$dlg.ShowInTaskbar=$false;$dlg.Opacity=0
+ $accent=[Drawing.Color]::FromArgb(255,112,54)
+ $bar=New-Object Windows.Forms.Panel;$bar.Dock="Top";$bar.Height=5;$bar.BackColor=$accent;$dlg.Controls.Add($bar)
+ $heading=New-Object Windows.Forms.Label;$heading.Text=$title.ToUpper();$heading.Location=[Drawing.Point]::new(26,24);$heading.Size=[Drawing.Size]::new(460,32)
+ $heading.Font=New-Object Drawing.Font("Segoe UI",14,[Drawing.FontStyle]::Bold);$heading.ForeColor=$accent;$dlg.Controls.Add($heading)
+ $body=New-Object Windows.Forms.Label;$body.Text=$message;$body.Location=[Drawing.Point]::new(28,68);$body.Size=[Drawing.Size]::new(464,112)
+ $body.Font=New-Object Drawing.Font("Segoe UI",10);$body.ForeColor=[Drawing.Color]::FromArgb(220,222,230);$dlg.Controls.Add($body)
+ $yes=New-Object Windows.Forms.Button;$yes.Text=$yesText;$yes.Size=[Drawing.Size]::new(190,38);$yes.Location=[Drawing.Point]::new(112,210)
+ $yes.FlatStyle="Flat";$yes.FlatAppearance.BorderSize=0;$yes.BackColor=$accent;$yes.ForeColor=[Drawing.Color]::FromArgb(18,18,20)
+ $yes.Font=New-Object Drawing.Font("Segoe UI",9,[Drawing.FontStyle]::Bold);$yes.DialogResult=[Windows.Forms.DialogResult]::Yes;$dlg.Controls.Add($yes)
+ $no=New-Object Windows.Forms.Button;$no.Text=$noText;$no.Size=[Drawing.Size]::new(150,38);$no.Location=[Drawing.Point]::new(314,210)
+ $no.FlatStyle="Flat";$no.FlatAppearance.BorderColor=[Drawing.Color]::FromArgb(75,75,85);$no.BackColor=[Drawing.Color]::FromArgb(35,35,42)
+ $no.ForeColor=[Drawing.Color]::White;$no.DialogResult=[Windows.Forms.DialogResult]::No;$dlg.Controls.Add($no)
+ $dlg.AcceptButton=$yes;$dlg.CancelButton=$no
+ $fade=New-Object Windows.Forms.Timer;$fade.Interval=15
+ $fade.Add_Tick({$dlg.Opacity=[Math]::Min(1.0,$dlg.Opacity+0.12);if($dlg.Opacity -ge 1){$fade.Stop()}})
+ $dlg.Add_Shown({$fade.Start()})
+ try{$result=$dlg.ShowDialog($form);return ($result -eq [Windows.Forms.DialogResult]::Yes)}
+ finally{$fade.Stop();$fade.Dispose();$dlg.Dispose()}
 }
 function ShowOutput([string]$title,[string]$content) {
  $w=New-Object System.Windows.Forms.Form;$w.Text=$title;$w.Size=New-Object System.Drawing.Size(800,560);$w.StartPosition="CenterParent";$w.BackColor=[System.Drawing.Color]::FromArgb(8,8,10)
@@ -420,18 +443,59 @@ $refreshGames.PerformClick()
 $homeTitle=New-Object System.Windows.Forms.Label;$homeTitle.Text="TAY TWEAKS";$homeTitle.Location=[System.Drawing.Point]::new(28,24);$homeTitle.Size=[System.Drawing.Size]::new(800,50);$homeTitle.Font=New-Object System.Drawing.Font("Segoe UI",26,[System.Drawing.FontStyle]::Bold);$homeTitle.ForeColor=[System.Drawing.Color]::FromArgb(255,92,35);$homeTab.Controls.Add($homeTitle)
 $homeClock=New-Object System.Windows.Forms.Label;$homeClock.Text=(Get-Date -Format "HH:mm:ss");$homeClock.Location=[System.Drawing.Point]::new(28,88);$homeClock.Size=[System.Drawing.Size]::new(800,100);$homeClock.Font=New-Object System.Drawing.Font("Segoe UI",48,[System.Drawing.FontStyle]::Bold);$homeClock.ForeColor=[System.Drawing.Color]::FromArgb(245,245,248);$homeTab.Controls.Add($homeClock)
 $homeDate=New-Object System.Windows.Forms.Label;$homeDate.Text=(Get-Date -Format "dddd, dd MMMM yyyy");$homeDate.Location=[System.Drawing.Point]::new(34,190);$homeDate.Size=[System.Drawing.Size]::new(800,32);$homeDate.Font=New-Object System.Drawing.Font("Segoe UI",14);$homeDate.ForeColor=[System.Drawing.Color]::FromArgb(255,125,55);$homeTab.Controls.Add($homeDate)
-$homeStatus=New-Object System.Windows.Forms.Label;$homeStatus.Text="READY  •  Restore point before changes  •  Undo available";$homeStatus.Location=[System.Drawing.Point]::new(34,246);$homeStatus.Size=[System.Drawing.Size]::new(850,32);$homeStatus.Font=New-Object System.Drawing.Font("Segoe UI",12,[System.Drawing.FontStyle]::Bold);$homeStatus.ForeColor=[System.Drawing.Color]::FromArgb(190,195,207);$homeTab.Controls.Add($homeStatus)
+$homeStatus=New-Object System.Windows.Forms.Label;$homeStatus.Text="READY  •  Optional restore point  •  Registry backup + Undo";$homeStatus.Location=[System.Drawing.Point]::new(34,246);$homeStatus.Size=[System.Drawing.Size]::new(850,32);$homeStatus.Font=New-Object System.Drawing.Font("Segoe UI",12,[System.Drawing.FontStyle]::Bold);$homeStatus.ForeColor=[System.Drawing.Color]::FromArgb(190,195,207);$homeTab.Controls.Add($homeStatus)
 $homePrevious=New-Object System.Windows.Forms.Label;$homePrevious.Text="PREVIOUSLY APPLIED TWEAKS`r`nNo saved tweak session yet.";$homePrevious.Location=[System.Drawing.Point]::new(34,300);$homePrevious.Size=[System.Drawing.Size]::new(850,210);$homePrevious.Font=New-Object System.Drawing.Font("Segoe UI",11);$homePrevious.ForeColor=[System.Drawing.Color]::FromArgb(235,238,244);$homeTab.Controls.Add($homePrevious)
 try{if(Test-Path $AppliedFile){$last=Get-Content $AppliedFile -Raw|ConvertFrom-Json;$names=@();foreach($id in @($last.Tweaks)){$t=$Tweaks|Where-Object{$_.Id -eq [string]$id}|Select-Object -First 1;if($t){$names+="• "+$t.Name}};if($names.Count -gt 0){$homePrevious.Text="PREVIOUSLY APPLIED / SELECTED`r`n"+($names -join "`r`n")}}}catch{}
 $homeClockTimer=New-Object System.Windows.Forms.Timer;$homeClockTimer.Interval=1000;$homeClockTimer.Add_Tick({$homeClock.Text=Get-Date -Format "HH:mm:ss";$homeDate.Text=Get-Date -Format "dddd, dd MMMM yyyy"});$homeClockTimer.Start()
 $tweakPanel=New-Object System.Windows.Forms.Panel;$tweakPanel.Dock="Fill";$tweakPanel.AutoScroll=$true;$tweakTab.Controls.Add($tweakPanel)
-$note=New-Object System.Windows.Forms.Label;$note.Text="Select settings. A restore point and registry backup are required before applying changes."; $note.Location=[System.Drawing.Point]::new(18,14);$note.Size=New-Object System.Drawing.Size(880,30);$note.ForeColor=[System.Drawing.Color]::FromArgb(255,115,65);$tweakPanel.Controls.Add($note)
-$checks=@{};$y=106;$lastGroup=""
+$note=New-Object System.Windows.Forms.Label;$note.Text="Choose the Windows settings you want to change. A registry backup is created before every apply."; $note.Location=[System.Drawing.Point]::new(18,14);$note.Size=New-Object System.Drawing.Size(880,30);$note.ForeColor=[System.Drawing.Color]::FromArgb(255,115,65);$tweakPanel.Controls.Add($note)
+$checks=@{};$tweakCards=New-Object System.Collections.ArrayList;$tweakGroupHeaders=New-Object System.Collections.ArrayList;$lastGroup=""
+$restorePointOption=New-Object Windows.Forms.CheckBox
+$restorePointOption.Text="Create a Windows restore point before applying (optional)"
+$restorePointOption.Checked=$false;$restorePointOption.Location=[Drawing.Point]::new(20,96);$restorePointOption.Size=[Drawing.Size]::new(640,24)
+$restorePointOption.ForeColor=[Drawing.Color]::FromArgb(210,214,223);$restorePointOption.Font=New-Object Drawing.Font("Segoe UI",9)
+$tweakPanel.Controls.Add($restorePointOption)
 foreach($t in $Tweaks){
- if($t.Group -ne $lastGroup){$gh=New-Object System.Windows.Forms.Label;$gh.Text=("  " + $t.Group.ToUpper());$gh.Location=[System.Drawing.Point]::new(18,$y);$gh.Size=New-Object System.Drawing.Size(900,25);$gh.BackColor=[System.Drawing.Color]::FromArgb(38,13,17);$gh.ForeColor=[System.Drawing.Color]::FromArgb(255,125,55);$gh.Font=New-Object System.Drawing.Font("Segoe UI",10,[System.Drawing.FontStyle]::Bold);$tweakPanel.Controls.Add($gh);$y+=30;$lastGroup=$t.Group}
- $cb=New-Object System.Windows.Forms.CheckBox;$cb.Text=$t.Name;$cb.Checked=$t.Default;$cb.Location=[System.Drawing.Point]::new(20,$y);$cb.Size=New-Object System.Drawing.Size(870,24);$cb.Font=New-Object System.Drawing.Font("Segoe UI",10,[System.Drawing.FontStyle]::Bold);$cb.ForeColor=if($t.Advanced){[System.Drawing.Color]::FromArgb(255,190,95)}else{[System.Drawing.Color]::FromArgb(255,72,45)};$tweakPanel.Controls.Add($cb);$checks[$t.Id]=$cb
- $d=New-Object System.Windows.Forms.Label;$d.Text=$t.Desc;$d.Location=[System.Drawing.Point]::new(42,($y+24));$d.Size=New-Object System.Drawing.Size(850,34);$d.ForeColor=[System.Drawing.Color]::FromArgb(195,199,210);$tweakPanel.Controls.Add($d);$y+=78
+ if($t.Group -ne $lastGroup){
+  $gh=New-Object Windows.Forms.Label;$gh.Text=$t.Group.ToUpper();$gh.Size=[Drawing.Size]::new(880,25)
+  $gh.BackColor=[Drawing.Color]::FromArgb(28,28,34);$gh.ForeColor=[Drawing.Color]::FromArgb(255,132,76)
+  $gh.Font=New-Object Drawing.Font("Segoe UI",9,[Drawing.FontStyle]::Bold);$gh.Padding=[Windows.Forms.Padding]::new(10,4,0,0)
+  $gh.Tag="TayTweakGroupHeader";$tweakPanel.Controls.Add($gh);[void]$tweakGroupHeaders.Add($gh);$lastGroup=$t.Group
+ }
+ $card=New-Object Windows.Forms.Panel;$card.BackColor=[Drawing.Color]::FromArgb(20,20,25);$card.BorderStyle=[Windows.Forms.BorderStyle]::FixedSingle
+ $cb=New-Object Windows.Forms.CheckBox;$cb.Text=$t.Name;$cb.Checked=$t.Default;$cb.Location=[Drawing.Point]::new(11,9)
+ $cb.Size=[Drawing.Size]::new(250,42);$cb.Font=New-Object Drawing.Font("Segoe UI",9,[Drawing.FontStyle]::Bold)
+ $cb.ForeColor=if($t.Advanced){[Drawing.Color]::FromArgb(255,190,115)}else{[Drawing.Color]::FromArgb(242,242,246)}
+ $cb.AutoSize=$false;$cb.Tag=$t.Id;$card.Controls.Add($cb);$checks[$t.Id]=$cb
+ $d=New-Object Windows.Forms.Label;$d.Text=$t.Desc;$d.Location=[Drawing.Point]::new(12,54)
+ $d.Size=[Drawing.Size]::new(250,57);$d.ForeColor=[Drawing.Color]::FromArgb(170,174,185)
+ $d.Font=New-Object Drawing.Font("Segoe UI",8.5);$d.AutoEllipsis=$true;$card.Controls.Add($d)
+ $card.Tag=[pscustomobject]@{Kind="TayTweakCard";Tweak=$t;Check=$cb;Description=$d}
+ $tweakPanel.Controls.Add($card);[void]$tweakCards.Add($card)
 }
+function SetTayTweakGridLayout {
+ if(-not $tweakPanel -or $tweakPanel.IsDisposed){return}
+ $width=[Math]::Max(600,$tweakPanel.ClientSize.Width-26);$margin=16;$gap=12
+ $cardWidth=[int][Math]::Floor(($width-(2*$margin)-(2*$gap))/3);$cardHeight=122
+ $y=128;$column=0
+ foreach($control in @($tweakPanel.Controls)){
+  if($control.Tag -eq "TayTweakGroupHeader"){
+   if($column -gt 0){$y+=$cardHeight+10;$column=0}
+   $control.Location=[Drawing.Point]::new($margin,$y);$control.Size=[Drawing.Size]::new($width,25);$y+=33
+  } elseif($control.Tag -and $control.Tag.Kind -eq "TayTweakCard"){
+   $x=$margin+($column*($cardWidth+$gap));$control.Location=[Drawing.Point]::new($x,$y)
+   $control.Size=[Drawing.Size]::new($cardWidth,$cardHeight)
+   $control.Tag.Check.Size=[Drawing.Size]::new(($cardWidth-24),43)
+   $control.Tag.Description.Size=[Drawing.Size]::new(($cardWidth-24),57)
+   $column++
+   if($column -ge 3){$column=0;$y+=$cardHeight+$gap}
+  }
+ }
+ if($column -gt 0){$y+=$cardHeight+$gap}
+ $tweakPanel.AutoScrollMinSize=[Drawing.Size]::new(0,($y+28))
+}
+$tweakPanel.Add_SizeChanged({SetTayTweakGridLayout})
+SetTayTweakGridLayout
 try { if(Test-Path $AppliedFile){$saved=Get-Content $AppliedFile -Raw | ConvertFrom-Json; foreach($id in @($saved.Tweaks)){if($checks.ContainsKey([string]$id)){$checks[[string]$id].Checked=$true}}} } catch { Log "Could not load prior selected tweaks: $($_.Exception.Message)" }
 
 # Presets only select checkboxes; the user must still review and click Apply.
@@ -759,7 +823,7 @@ $themePicker=New-Object System.Windows.Forms.ComboBox;$themePicker.DropDownStyle
 $themePicker.Add_SelectedIndexChanged({$script:ThemeName=[string]$themePicker.SelectedItem;SaveTheme;ApplyTheme})
 PageLabel $settingsTab 'UPDATES / GITHUB' 24 162 | Out-Null
 $updateStatus=PageLabel $settingsTab 'Update status: Not checked' 24 205
-$script:AppVersion=[version]'8.1.1';$script:UpdateUrl='https://raw.githubusercontent.com/Tayegandev/Tay-Tweaks/main/latest.json';$script:UpdateBusy=$false
+$script:AppVersion=[version]'9.0.0';$script:UpdateUrl='https://raw.githubusercontent.com/Tayegandev/Tay-Tweaks/main/latest.json';$script:UpdateBusy=$false
 function CheckTayUpdates([bool]$showNoUpdates=$false){
  if($script:UpdateBusy){return};$script:UpdateBusy=$true
  try{
@@ -822,18 +886,25 @@ ToolButton $netTab "Renew DHCP address" "May briefly disconnect you; only use fo
  if($c -eq [System.Windows.Forms.DialogResult]::Yes){$o=(& ipconfig.exe /release 2>&1|Out-String);$o+="`r`n"+(& ipconfig.exe /renew 2>&1|Out-String);Log "DHCP renew requested.";ShowOutput "DHCP renew result" $o}
 }
 $about=New-Object System.Windows.Forms.Label;$about.Location=[System.Drawing.Point]::new(24,24);$about.Size=New-Object System.Drawing.Size(870,450);$about.Font=New-Object System.Drawing.Font("Segoe UI",11)
-$about.Text="TAY TWEAKS v8.1.1`r`n`r`nBuilt for Windows 10/11, including older systems such as Intel Core i5-4590 / 16 GB RAM / Intel HD 4600.`r`n`r`nInspired by common categories found in public PC optimization tools; this is an original implementation, not copied proprietary code.`r`n`r`nSafety:`r`n• Administrator mode for system actions.`r`n• A successful restore point is required before registry tweaks.`r`n• Previous values of modified registry entries are saved for Undo.`r`n• Cleanup/network actions confirm potentially destructive actions.`r`n`r`nReality check:`r`n• No tweak guarantees more FPS or lower ping.`r`n• Avoid disabling Defender, Windows Update, or random services.`r`n• Intel HD 4600 is an older integrated GPU; in-game settings and background apps usually matter more than obscure registry edits.`r`n• Usage readings depend on Windows drivers; CPU/GPU temperatures may not be exposed.`r`n`r`nBackup/log path: $DataDir"
+$about.Text="TAY TWEAKS v9.0.0`r`n`r`nBuilt for Windows 10/11, including older systems such as Intel Core i5-4590 / 16 GB RAM / Intel HD 4600.`r`n`r
+A refined v8-based release: original navigation and tools retained, with a cleaner three-column tweak-card layout and clearer confirmation dialogs.`r`n`r`nSafety:`r`n• Administrator mode for system actions.`r`n• A registry snapshot is created before changes; a Windows restore point is optional.`r`n• Previous values of modified registry entries are saved for Undo.`r`n• Cleanup/network actions confirm potentially destructive actions.`r`n`r`nReality check:`r`n• No tweak guarantees more FPS or lower ping.`r`n• Avoid disabling Defender, Windows Update, or random services.`r`n• Intel HD 4600 is an older integrated GPU; in-game settings and background apps usually matter more than obscure registry edits.`r`n• Usage readings depend on Windows drivers; CPU/GPU temperatures may not be exposed.`r`n`r`nBackup/log path: $DataDir"
 $about.ForeColor=[System.Drawing.Color]::FromArgb(210,214,223);$aboutTab.Controls.Add($about)
-$status=New-Object System.Windows.Forms.Label;$status.Text="Ready • Administrator mode • Restore point required before tweaks";$status.Location=[System.Drawing.Point]::new(22,683);$status.Size=New-Object System.Drawing.Size(900,28);$status.Anchor="Bottom,Left,Right";$status.ForeColor=[System.Drawing.Color]::FromArgb(195,199,210);$form.Controls.Add($status)
+$status=New-Object System.Windows.Forms.Label;$status.Text="Ready • Administrator mode • Registry backup and Undo available";$status.Location=[System.Drawing.Point]::new(22,683);$status.Size=New-Object System.Drawing.Size(900,28);$status.Anchor="Bottom,Left,Right";$status.ForeColor=[System.Drawing.Color]::FromArgb(195,199,210);$form.Controls.Add($status)
 function BottomButton([string]$text,[int]$x,[int]$width){$b=New-Object System.Windows.Forms.Button;$b.Text=$text;$b.Location=[System.Drawing.Point]::new($x,720);$b.Size=New-Object System.Drawing.Size($width,44);$b.Anchor="Bottom,Left";$b.FlatStyle="Flat";$b.FlatAppearance.BorderSize=0;$b.BackColor=[System.Drawing.Color]::FromArgb(255,92,35);$b.ForeColor=[System.Drawing.Color]::FromArgb(20,20,24);$b.Font=New-Object System.Drawing.Font("Segoe UI",9,[System.Drawing.FontStyle]::Bold);$form.Controls.Add($b);return $b}
 $apply=BottomButton "Apply selected tweaks" 22 180;$restore=BottomButton "Create restore point" 214 170;$undo=BottomButton "Undo last session" 396 160;$logs=BottomButton "Open logs/backups" 568 160;$exit=BottomButton "Exit" 740 100
 $apply.Add_Click({
  $selected=@($Tweaks|Where-Object{$checks[$_.Id].Checked})
  if($selected.Count -eq 0){[System.Windows.Forms.MessageBox]::Show("Select at least one tweak.","Tay Tweaks")|Out-Null;return}
  $summary=($selected|ForEach-Object{"• "+$_.Name}) -join "`r`n"
- $c=[System.Windows.Forms.MessageBox]::Show("Create restore point and registry backup, then apply:`r`n`r`n$summary`r`n`r`nContinue?","Confirm changes","YesNo","Warning")
- if($c -ne [System.Windows.Forms.DialogResult]::Yes){return}
- $status.Text="Creating restore point…";$form.Refresh();if(-not(RestorePoint)){$status.Text="Stopped: restore point failed.";return}
+ if(-not(ConfirmTayDialog "Confirm changes" "A registry backup will be created, then these $($selected.Count) tweaks will be applied:`r`n`r`n$summary`r`n`r`nContinue?" "Apply tweaks" "Cancel")){return}
+ if($restorePointOption.Checked){
+  $status.Text="Creating optional restore point…";$form.Refresh()
+  if(-not(RestorePoint)){
+   if(-not(ConfirmTayDialog "Restore point unavailable" "Windows could not create a restore point. This can happen when System Protection is disabled or Windows limits restore points. A registry backup will still be created. Continue without a restore point?" "Continue anyway" "Cancel")){
+    $status.Text="Cancelled: restore point was unavailable.";return
+   }
+  }
+ } else {$status.Text="Preparing registry backup…";$form.Refresh()}
  $snap=$null
  try{
   New-Item -ItemType Directory -Path $DataDir -Force|Out-Null;$changes=@();foreach($t in $selected){$changes+=$t.Changes};$snap=Snapshot $changes
@@ -848,7 +919,7 @@ $apply.Add_Click({
 $restore.Add_Click({$status.Text="Creating restore point…";$form.Refresh();if(RestorePoint){$status.Text="Restore point created.";[System.Windows.Forms.MessageBox]::Show("Restore point created.","Tay Tweaks")|Out-Null}else{$status.Text="Restore point failed; no tweaks applied."}})
 $undo.Add_Click({
  if(-not(Test-Path $BackupFile)){[System.Windows.Forms.MessageBox]::Show("No saved session found.","Tay Tweaks")|Out-Null;return}
- $c=[System.Windows.Forms.MessageBox]::Show("Restore registry values saved before the last apply session?","Undo last session","YesNo","Warning");if($c -ne [System.Windows.Forms.DialogResult]::Yes){return}
+ if(-not(ConfirmTayDialog "Undo last session" "Restore the registry values saved before the last apply session? This will reverse the last saved tweak batch." "Undo changes" "Keep changes")){return}
  try{$s=Get-Content $BackupFile -Raw|ConvertFrom-Json;UndoSnapshot @($s.Snapshot);Log "Last session undone.";Remove-Item $AppliedFile -Force -ErrorAction SilentlyContinue;$homePrevious.Text="PREVIOUSLY APPLIED / SELECTED`r`nLast session was undone."; $status.Text="Previous registry values restored.";[System.Windows.Forms.MessageBox]::Show("Previous registry values restored. Restart if needed.","Tay Tweaks")|Out-Null}catch{[System.Windows.Forms.MessageBox]::Show("Undo failed: $($_.Exception.Message)","Tay Tweaks")|Out-Null}
 })
 $logs.Add_Click({New-Item -ItemType Directory -Path $DataDir -Force|Out-Null;Start-Process explorer.exe $DataDir})
