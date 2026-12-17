@@ -185,10 +185,12 @@ function ApplyValue($c) {
  New-ItemProperty -LiteralPath $c.Path -Name $c.Name -PropertyType $c.Type -Value $c.Value -Force -ErrorAction Stop|Out-Null
 }
 function UndoSnapshot([array]$snap) {
+ $errors=New-Object System.Collections.ArrayList
  foreach($s in $snap) { try {
-  if($s.Exists) { if(-not(Test-Path -LiteralPath $s.Path)){New-Item -Path $s.Path -Force|Out-Null};$kind=if($s.Kind){[string]$s.Kind}else{"String"};New-ItemProperty -LiteralPath $s.Path -Name $s.Name -PropertyType $kind -Value $s.Value -Force|Out-Null }
-  elseif(Test-Path -LiteralPath $s.Path){Remove-ItemProperty -LiteralPath $s.Path -Name $s.Name -ErrorAction SilentlyContinue}
- } catch {Log "Undo issue: $($_.Exception.Message)"} }
+  if($s.Exists) { if(-not(Test-Path -LiteralPath $s.Path)){New-Item -Path $s.Path -Force -ErrorAction Stop|Out-Null};$kind=if($s.Kind){[string]$s.Kind}else{"String"};New-ItemProperty -LiteralPath $s.Path -Name $s.Name -PropertyType $kind -Value $s.Value -Force -ErrorAction Stop|Out-Null }
+  elseif(Test-Path -LiteralPath $s.Path){Remove-ItemProperty -LiteralPath $s.Path -Name $s.Name -ErrorAction Stop}
+ } catch {$message="[$($s.Path)] $($s.Name): $($_.Exception.Message)";[void]$errors.Add($message);Log "Undo issue: $message"} }
+ return ,@($errors)
 }
 function RestorePoint {
  try {Checkpoint-Computer -Description "Tay Tweaks safety point" -RestorePointType MODIFY_SETTINGS -ErrorAction Stop;Log "Restore point created.";return $true}
@@ -449,7 +451,7 @@ try{if(Test-Path $AppliedFile){$last=Get-Content $AppliedFile -Raw|ConvertFrom-J
 $homeClockTimer=New-Object System.Windows.Forms.Timer;$homeClockTimer.Interval=1000;$homeClockTimer.Add_Tick({$homeClock.Text=Get-Date -Format "HH:mm:ss";$homeDate.Text=Get-Date -Format "dddd, dd MMMM yyyy"});$homeClockTimer.Start()
 $tweakPanel=New-Object System.Windows.Forms.Panel;$tweakPanel.Dock="Fill";$tweakPanel.AutoScroll=$true;$tweakTab.Controls.Add($tweakPanel)
 $note=New-Object System.Windows.Forms.Label;$note.Text="Choose the Windows settings you want to change. A registry backup is created before every apply."; $note.Location=[System.Drawing.Point]::new(18,14);$note.Size=New-Object System.Drawing.Size(880,30);$note.ForeColor=[System.Drawing.Color]::FromArgb(255,115,65);$tweakPanel.Controls.Add($note)
-$checks=@{};$tweakCards=New-Object System.Collections.ArrayList;$tweakGroupHeaders=New-Object System.Collections.ArrayList;$lastGroup=""
+$checks=@{};$tweakCards=New-Object System.Collections.ArrayList;$tweakGroupHeaders=New-Object System.Collections.ArrayList;$tweakLayoutItems=New-Object System.Collections.ArrayList;$lastGroup=""
 $restorePointOption=New-Object Windows.Forms.CheckBox
 $restorePointOption.Text="Create a Windows restore point before applying (optional)"
 $restorePointOption.Checked=$false;$restorePointOption.Location=[Drawing.Point]::new(20,96);$restorePointOption.Size=[Drawing.Size]::new(640,24)
@@ -460,7 +462,7 @@ foreach($t in $Tweaks){
   $gh=New-Object Windows.Forms.Label;$gh.Text=$t.Group.ToUpper();$gh.Size=[Drawing.Size]::new(880,25)
   $gh.BackColor=[Drawing.Color]::FromArgb(28,28,34);$gh.ForeColor=[Drawing.Color]::FromArgb(255,132,76)
   $gh.Font=New-Object Drawing.Font("Segoe UI",9,[Drawing.FontStyle]::Bold);$gh.Padding=[Windows.Forms.Padding]::new(10,4,0,0)
-  $gh.Tag="TayTweakGroupHeader";$tweakPanel.Controls.Add($gh);[void]$tweakGroupHeaders.Add($gh);$lastGroup=$t.Group
+  $gh.Tag="TayTweakGroupHeader";$tweakPanel.Controls.Add($gh);[void]$tweakGroupHeaders.Add($gh);[void]$tweakLayoutItems.Add($gh);$lastGroup=$t.Group
  }
  $card=New-Object Windows.Forms.Panel;$card.BackColor=[Drawing.Color]::FromArgb(20,20,25);$card.BorderStyle=[Windows.Forms.BorderStyle]::FixedSingle
  $cb=New-Object Windows.Forms.CheckBox;$cb.Text=$t.Name;$cb.Checked=$t.Default;$cb.Location=[Drawing.Point]::new(11,9)
@@ -471,14 +473,14 @@ foreach($t in $Tweaks){
  $d.Size=[Drawing.Size]::new(250,57);$d.ForeColor=[Drawing.Color]::FromArgb(170,174,185)
  $d.Font=New-Object Drawing.Font("Segoe UI",8.5);$d.AutoEllipsis=$true;$card.Controls.Add($d)
  $card.Tag=[pscustomobject]@{Kind="TayTweakCard";Tweak=$t;Check=$cb;Description=$d}
- $tweakPanel.Controls.Add($card);[void]$tweakCards.Add($card)
+ $tweakPanel.Controls.Add($card);[void]$tweakCards.Add($card);[void]$tweakLayoutItems.Add($card)
 }
 function SetTayTweakGridLayout {
  if(-not $tweakPanel -or $tweakPanel.IsDisposed){return}
  $width=[Math]::Max(600,$tweakPanel.ClientSize.Width-26);$margin=16;$gap=12
  $cardWidth=[int][Math]::Floor(($width-(2*$margin)-(2*$gap))/3);$cardHeight=122
  $y=128;$column=0
- foreach($control in @($tweakPanel.Controls)){
+ foreach($control in @($tweakLayoutItems)){
   if($control.Tag -eq "TayTweakGroupHeader"){
    if($column -gt 0){$y+=$cardHeight+10;$column=0}
    $control.Location=[Drawing.Point]::new($margin,$y);$control.Size=[Drawing.Size]::new($width,25);$y+=33
@@ -920,7 +922,7 @@ $restore.Add_Click({$status.Text="Creating restore point…";$form.Refresh();if(
 $undo.Add_Click({
  if(-not(Test-Path $BackupFile)){[System.Windows.Forms.MessageBox]::Show("No saved session found.","Tay Tweaks")|Out-Null;return}
  if(-not(ConfirmTayDialog "Undo last session" "Restore the registry values saved before the last apply session? This will reverse the last saved tweak batch." "Undo changes" "Keep changes")){return}
- try{$s=Get-Content $BackupFile -Raw|ConvertFrom-Json;UndoSnapshot @($s.Snapshot);Log "Last session undone.";Remove-Item $AppliedFile -Force -ErrorAction SilentlyContinue;$homePrevious.Text="PREVIOUSLY APPLIED / SELECTED`r`nLast session was undone."; $status.Text="Previous registry values restored.";[System.Windows.Forms.MessageBox]::Show("Previous registry values restored. Restart if needed.","Tay Tweaks")|Out-Null}catch{[System.Windows.Forms.MessageBox]::Show("Undo failed: $($_.Exception.Message)","Tay Tweaks")|Out-Null}
+ try{$s=Get-Content $BackupFile -Raw|ConvertFrom-Json;$undoErrors=@(UndoSnapshot @($s.Snapshot));Log "Last session undo requested. Errors: $($undoErrors.Count)";Remove-Item $AppliedFile -Force -ErrorAction SilentlyContinue;$homePrevious.Text="PREVIOUSLY APPLIED / SELECTED`r`nLast session was undone.";if($undoErrors.Count -eq 0){$status.Text="Previous registry values restored.";[System.Windows.Forms.MessageBox]::Show("Previous registry values restored. Restart if needed.","Tay Tweaks")|Out-Null}else{$status.Text="Undo completed with $($undoErrors.Count) issue(s).";$details=($undoErrors|Select-Object -First 8)-join "`r`n";[System.Windows.Forms.MessageBox]::Show("Some registry values could not be restored:`r`n`r`n$details`r`n`r`nSee tay-tweaks.log for details.","Undo report","OK","Warning")|Out-Null}}catch{[System.Windows.Forms.MessageBox]::Show("Undo failed: $($_.Exception.Message)","Tay Tweaks")|Out-Null}
 })
 $logs.Add_Click({New-Item -ItemType Directory -Path $DataDir -Force|Out-Null;Start-Process explorer.exe $DataDir})
 $exit.Add_Click({if($slimScrollTimer){$slimScrollTimer.Stop()};$usageTimer.Stop();$specPoll.Stop();if($script:specJob){Remove-Job -Job $script:specJob -Force -ErrorAction SilentlyContinue};$homeClockTimer.Stop();try{$script:cpuCounter.Dispose();$script:memCounter.Dispose();foreach($gc in $script:gpuCounters){$gc.Dispose()}}catch{};$form.Close()})
