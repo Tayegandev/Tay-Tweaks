@@ -2,6 +2,8 @@ name: Build and publish Tay Tweaks
 on:
   workflow_dispatch:
   push:
+    branches:
+      - 'v9.0.2-usage-monitoring-fix'
     tags:
       - 'v*'
 permissions:
