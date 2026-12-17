@@ -5,6 +5,7 @@
 ### UI and workflow
 - Preserved the original v8 PowerShell/WinForms application shell and navigation.
 - Reworked the Tweaks page into a responsive three-column card layout.
+- Added live search and category filters.
 - Kept the existing tweak catalogue, IDs, presets and saved selection compatibility.
 - Added 40 optional Universal / Extra Tweaks, all unchecked by default and kept out of the performance presets.
 - Added Process Lowering with the existing Store-app background policy plus three new opt-in policies, process-priority controls, Startup Apps, Task Manager and CPU/RAM reporting.
