@@ -1,31 +1,48 @@
-# Tay Tweaks
+# Tay Tweaks v9.0.0
 
 **Windows Optimization & Gaming Utility**
 
-Tay Tweaks is a Windows optimization application designed to help users manage system settings, improve gaming performance, and customize their Windows experience.
+Tay Tweaks v9 is a refinement of the original v8 PowerShell/WinForms application. It keeps the existing navigation, tools, tweak catalogue, presets, monitoring and rollback workflow while improving the Tweaks page layout and confirmation experience.
 
-## Features
+## Features retained from v8
 
-- Gaming and performance tweaks
-- Windows optimization
-- Registry optimization
-- Restore point support
-- Per-tweak application reporting
-- Rollback and logging
+- Gaming, Windows, privacy, Explorer and input tweaks
+- Existing quick presets and per-tweak apply reporting
 - CPU, RAM and GPU monitoring
+- Game priority controls
+- Cleanup, diagnostics and network utilities
+- Theme selection, logs, registry snapshots and Undo
+- GitHub update-check infrastructure
 
-## Version
+## v9 improvements
 
-Current development version: **4.4**
+- Responsive three-column tweak cards with thin borders and clearer descriptions
+- Existing tweak IDs and saved selection compatibility preserved
+- Optional Windows System Restore point instead of making it a hard requirement
+- Registry snapshot remains automatic before applying changes
+- Restore-point failure can be bypassed only after a clear confirmation
+- Custom centered confirmation dialog with a subtle fade-in
+- Undo reports individual registry restore failures instead of silently hiding them
+- PowerShell remains the main application language to avoid adding a runtime or unnecessary dependencies
 
-## Updates
+## Build
 
-Tay Tweaks is planned to use GitHub Releases for version distribution and in-app updates.
+On Windows PowerShell:
 
-## Developer
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\Build-TayTweaks-EXE.ps1
+```
 
-Tayegan
+The build script installs/imports PS2EXE when needed and packages the app as an elevated Windows executable.
 
----
+## Safety notes
 
-*More information and release downloads will be added as development progresses.*
+- A registry snapshot is created before a tweak batch is applied.
+- A Windows restore point is optional because System Protection and restore-point availability vary by Windows edition and configuration.
+- Every selected tweak is applied and reported individually; failed tweaks are rolled back where possible.
+- No tweak guarantees higher FPS or lower latency. Review each setting before applying it.
+
+## Development
+
+The v9 refinement branch is based on the original v8.1.1 source. It is not the rejected Rust/egui replacement.
