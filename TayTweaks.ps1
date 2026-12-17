@@ -259,7 +259,7 @@ $script:TayIconPath=Join-Path ([AppDomain]::CurrentDomain.BaseDirectory) 'TayTwe
 
 # Rust UI bridge: expose the existing tweak catalog and transactional apply/undo engine.
 function WriteCliResult($value, [int]$code = 0) {
-    $value | ConvertTo-Json -Depth 10 -Compress
+    ConvertTo-Json -InputObject $value -Depth 10 -Compress
     exit $code
 }
 if ($CliList) {
