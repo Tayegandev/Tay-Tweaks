@@ -537,8 +537,8 @@ $processNormal.Add_Click({
 })
 $processRefresh.PerformClick()
 ProcessPageButton $processTab 'Open Startup Apps' 28 360 {Start-Process 'ms-settings:startupapps'} | Out-Null
-PageButton $processTab 'Open Task Manager' 390 360 {Start-Process taskmgr.exe} | Out-Null
-PageButton $processTab 'CPU process report' 28 430 {
+ProcessPageButton $processTab 'Open Task Manager' 390 360 {Start-Process taskmgr.exe} | Out-Null
+ProcessPageButton $processTab 'CPU process report' 28 430 {
  try{$rows=Get-Process -ErrorAction SilentlyContinue|Sort-Object CPU -Descending|Select-Object -First 30 ProcessName,Id,@{N='CPU_seconds';E={[math]::Round($_.CPU,1)}},@{N='RAM_MB';E={[math]::Round($_.WorkingSet64/1MB,1)}};ShowOutput 'CPU / RAM process report' ($rows|Format-Table -AutoSize|Out-String)}
  catch{ShowOutput 'Process report error' $_.Exception.Message}
 } | Out-Null
