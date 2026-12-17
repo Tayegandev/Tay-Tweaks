@@ -553,7 +553,12 @@ $homePrevious=New-Object System.Windows.Forms.Label;$homePrevious.Text="PREVIOUS
 try{if(Test-Path $AppliedFile){$last=Get-Content $AppliedFile -Raw|ConvertFrom-Json;$names=@();foreach($id in @($last.Tweaks)){$t=$Tweaks|Where-Object{$_.Id -eq [string]$id}|Select-Object -First 1;if($t){$names+="• "+$t.Name}};if($names.Count -gt 0){$homePrevious.Text="PREVIOUSLY APPLIED / SELECTED`r`n"+($names -join "`r`n")}}}catch{}
 $homeClockTimer=New-Object System.Windows.Forms.Timer;$homeClockTimer.Interval=1000;$homeClockTimer.Add_Tick({$homeClock.Text=Get-Date -Format "HH:mm:ss";$homeDate.Text=Get-Date -Format "dddd, dd MMMM yyyy"});$homeClockTimer.Start()
 $tweakPanel=New-Object System.Windows.Forms.Panel;$tweakPanel.Dock="Fill";$tweakPanel.AutoScroll=$true;$tweakTab.Controls.Add($tweakPanel)
-$note=New-Object System.Windows.Forms.Label;$note.Text="Choose the Windows settings you want to change. A registry backup is created before every apply."; $note.Location=[System.Drawing.Point]::new(18,14);$note.Size=New-Object System.Drawing.Size(880,30);$note.ForeColor=[System.Drawing.Color]::FromArgb(255,115,65);$tweakPanel.Controls.Add($note)
+$note=New-Object Windows.Forms.Label;$note.Text="Choose settings. Universal extras are optional and version-dependent; they are not guaranteed FPS boosts.";$note.Location=[Drawing.Point]::new(18,12);$note.Size=[Drawing.Size]::new(390,42);$note.ForeColor=[Drawing.Color]::FromArgb(255,145,90);$note.Font=New-Object Drawing.Font("Segoe UI",8.5);$tweakPanel.Controls.Add($note)
+$tweakSearch=New-Object Windows.Forms.TextBox;$tweakSearch.Location=[Drawing.Point]::new(420,16);$tweakSearch.Size=[Drawing.Size]::new(245,27);$tweakSearch.Font=New-Object Drawing.Font("Segoe UI",9);$tweakSearch.Text="Search tweaks...";$tweakPanel.Controls.Add($tweakSearch)
+$tweakCategory=New-Object Windows.Forms.ComboBox;$tweakCategory.Location=[Drawing.Point]::new(680,16);$tweakCategory.Size=[Drawing.Size]::new(205,27);$tweakCategory.DropDownStyle='DropDownList';$tweakCategory.Font=New-Object Drawing.Font("Segoe UI",9)
+[void]$tweakCategory.Items.Add("All categories")
+foreach($groupName in @($Tweaks.Group|Sort-Object -Unique)){[void]$tweakCategory.Items.Add([string]$groupName)}
+$tweakCategory.SelectedIndex=0;$tweakPanel.Controls.Add($tweakCategory)
 $checks=@{};$tweakCards=New-Object System.Collections.ArrayList;$tweakGroupHeaders=New-Object System.Collections.ArrayList;$tweakLayoutItems=New-Object System.Collections.ArrayList;$lastGroup=""
 $restorePointOption=New-Object Windows.Forms.CheckBox
 $restorePointOption.Text="Create a Windows restore point before applying (optional)"
@@ -565,7 +570,7 @@ foreach($t in $Tweaks){
   $gh=New-Object Windows.Forms.Label;$gh.Text=$t.Group.ToUpper();$gh.Size=[Drawing.Size]::new(880,25)
   $gh.BackColor=[Drawing.Color]::FromArgb(28,28,34);$gh.ForeColor=[Drawing.Color]::FromArgb(255,132,76)
   $gh.Font=New-Object Drawing.Font("Segoe UI",9,[Drawing.FontStyle]::Bold);$gh.Padding=[Windows.Forms.Padding]::new(10,4,0,0)
-  $gh.Tag="TayTweakGroupHeader";$tweakPanel.Controls.Add($gh);[void]$tweakGroupHeaders.Add($gh);[void]$tweakLayoutItems.Add($gh);$lastGroup=$t.Group
+  $gh.Tag=[pscustomobject]@{Kind="TayTweakGroupHeader";Group=$t.Group;FilterVisible=$true};$tweakPanel.Controls.Add($gh);[void]$tweakGroupHeaders.Add($gh);[void]$tweakLayoutItems.Add($gh);$lastGroup=$t.Group
  }
  $card=New-Object Windows.Forms.Panel;$card.BackColor=[Drawing.Color]::FromArgb(20,20,25);$card.BorderStyle=[Windows.Forms.BorderStyle]::FixedSingle
  $cb=New-Object Windows.Forms.CheckBox;$cb.Text=$t.Name;$cb.Checked=$t.Default;$cb.Location=[Drawing.Point]::new(11,9)
@@ -575,7 +580,7 @@ foreach($t in $Tweaks){
  $d=New-Object Windows.Forms.Label;$d.Text=$t.Desc;$d.Location=[Drawing.Point]::new(12,54)
  $d.Size=[Drawing.Size]::new(250,57);$d.ForeColor=[Drawing.Color]::FromArgb(170,174,185)
  $d.Font=New-Object Drawing.Font("Segoe UI",8.5);$d.AutoEllipsis=$true;$card.Controls.Add($d)
- $card.Tag=[pscustomobject]@{Kind="TayTweakCard";Tweak=$t;Check=$cb;Description=$d}
+ $card.Tag=[pscustomobject]@{Kind="TayTweakCard";Tweak=$t;Check=$cb;Description=$d;FilterVisible=$true}
  $tweakPanel.Controls.Add($card);[void]$tweakCards.Add($card);[void]$tweakLayoutItems.Add($card)
 }
 function SetTayTweakGridLayout {
@@ -584,10 +589,12 @@ function SetTayTweakGridLayout {
  $cardWidth=[int][Math]::Floor(($width-(2*$margin)-(2*$gap))/3);$cardHeight=122
  $y=128;$column=0
  foreach($control in @($tweakLayoutItems)){
-  if($control.Tag -eq "TayTweakGroupHeader"){
+  if($control.Tag -and $control.Tag.Kind -eq "TayTweakGroupHeader"){
+   if(-not $control.Tag.FilterVisible){continue}
    if($column -gt 0){$y+=$cardHeight+10;$column=0}
    $control.Location=[Drawing.Point]::new($margin,$y);$control.Size=[Drawing.Size]::new($width,25);$y+=33
   } elseif($control.Tag -and $control.Tag.Kind -eq "TayTweakCard"){
+   if(-not $control.Tag.FilterVisible){continue}
    $x=$margin+($column*($cardWidth+$gap));$control.Location=[Drawing.Point]::new($x,$y)
    $control.Size=[Drawing.Size]::new($cardWidth,$cardHeight)
    $control.Tag.Check.Size=[Drawing.Size]::new(($cardWidth-24),43)
@@ -599,8 +606,28 @@ function SetTayTweakGridLayout {
  if($column -gt 0){$y+=$cardHeight+$gap}
  $tweakPanel.AutoScrollMinSize=[Drawing.Size]::new(0,($y+28))
 }
+function ApplyTayTweakFilters {
+ $query=[string]$tweakSearch.Text
+ if($query -eq "Search tweaks..."){$query=""}
+ $category=[string]$tweakCategory.SelectedItem
+ foreach($card in @($tweakCards)){
+  $t=$card.Tag.Tweak;$text=("$($t.Name) $($t.Desc) $($t.Group)")
+  $matchText=([string]::IsNullOrWhiteSpace($query) -or $text.IndexOf($query,[StringComparison]::OrdinalIgnoreCase) -ge 0)
+  $matchGroup=($category -eq "All categories" -or $t.Group -eq $category)
+  $card.Tag.FilterVisible=($matchText -and $matchGroup)
+ }
+ foreach($header in @($tweakGroupHeaders)){
+  $group=[string]$header.Tag.Group
+  $header.Tag.FilterVisible=(@($tweakCards|Where-Object{$_.Tag.Tweak.Group -eq $group -and $_.Tag.FilterVisible}).Count -gt 0)
+ }
+ SetTayTweakGridLayout
+}
+$tweakSearch.Add_GotFocus({if($tweakSearch.Text -eq "Search tweaks..."){$tweakSearch.Clear()}})
+$tweakSearch.Add_LostFocus({if([string]::IsNullOrWhiteSpace($tweakSearch.Text)){$tweakSearch.Text="Search tweaks..."}})
+$tweakSearch.Add_TextChanged({ApplyTayTweakFilters})
+$tweakCategory.Add_SelectedIndexChanged({ApplyTayTweakFilters})
 $tweakPanel.Add_SizeChanged({SetTayTweakGridLayout})
-SetTayTweakGridLayout
+ApplyTayTweakFilters
 try { if(Test-Path $AppliedFile){$saved=Get-Content $AppliedFile -Raw | ConvertFrom-Json; foreach($id in @($saved.Tweaks)){if($checks.ContainsKey([string]$id)){$checks[[string]$id].Checked=$true}}} } catch { Log "Could not load prior selected tweaks: $($_.Exception.Message)" }
 
 # Presets only select checkboxes; the user must still review and click Apply.
