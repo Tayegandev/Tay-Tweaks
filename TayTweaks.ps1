@@ -100,7 +100,7 @@ $Tweaks = @(
 
 # v5: conservative, documented user-facing performance preferences. Hardware protections are untouched.
 $Tweaks += @(
- [pscustomobject]@{Id='backgroundapps';Name='Reduce background app activity';Group='Process Lowering';Default=$false;Advanced=$true;Desc='Restricts some Windows Store background apps for the current user. May affect notifications.';Changes=@(@{Path='HKCU:\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications';Name='GlobalUserDisabled';Type='DWord';Value=1})},
+ [pscustomobject]@{Id='backgroundapps';Name='Reduce background app activity';Group='RAM';Default=$false;Advanced=$true;Desc='Restricts some Windows Store background apps for the current user. May affect notifications.';Changes=@(@{Path='HKCU:\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications';Name='GlobalUserDisabled';Type='DWord';Value=1})},
  [pscustomobject]@{Id='gamebarcapture';Name='Disable additional background capture';Group='GPU';Default=$false;Advanced=$false;Desc='Turns off Windows game capture settings; does not change GPU clocks.';Changes=@(@{Path='HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR';Name='HistoricalCaptureEnabled';Type='DWord';Value=0})}
 )
 
@@ -214,13 +214,12 @@ $Tweaks += @(
  [pscustomobject]@{Id='v9_cloud_spotlightwelcome';Name='Disable Windows Spotlight welcome content';Group='Universal / Extra Tweaks';Default=$false;Advanced=$true;Desc='Reduces Spotlight welcome prompts where supported; no direct game boost.';Changes=@(@{Path='HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent';Name='DisableWindowsSpotlightWindowsWelcomeExperience';Type='DWord';Value=1})}
 )
 
-# Process Lowering: explicit, opt-in Windows policies. Existing backgroundapps policy is reused rather than duplicated.
+# Process Lowering: opt-in Windows policies. Existing Store-app background restriction is reused below.
 $Tweaks += @(
  [pscustomobject]@{Id='v9_process_widgets';Name='Limit Widgets background content';Group='Process Lowering';Default=$false;Advanced=$true;Desc='Disables Windows Widgets/news background experiences where the policy is supported. The Widgets feature may be unavailable.';Changes=@(@{Path='HKLM:\SOFTWARE\Policies\Microsoft\Dsh';Name='AllowNewsAndInterests';Type='DWord';Value=0})},
  [pscustomobject]@{Id='v9_process_restartapps';Name='Do not reopen apps after sign-in';Group='Process Lowering';Default=$false;Advanced=$true;Desc='Stops Windows from automatically reopening supported apps after signing in; convenience may be reduced.';Changes=@(@{Path='HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced';Name='RestartApps';Type='DWord';Value=0})},
  [pscustomobject]@{Id='v9_process_activityfeed';Name='Disable legacy Windows activity feed';Group='Process Lowering';Default=$false;Advanced=$true;Desc='Disables legacy activity-feed publishing where supported; newer Windows builds may ignore this policy.';Changes=@(@{Path='HKLM:\SOFTWARE\Policies\Microsoft\Windows\System';Name='EnableActivityFeed';Type='DWord';Value=0})}
 )
-# Existing Store-app background restriction is categorized under Process Lowering; its original ID and rollback mapping are retained.
 $existingBackground=$Tweaks | Where-Object {$_.Id -eq 'backgroundapps'} | Select-Object -First 1
 if($existingBackground){$existingBackground.Group='Process Lowering'}
 $Tweaks = @($Tweaks | Sort-Object Group, Name)
@@ -498,7 +497,7 @@ $setHigh.Add_Click({if($gameList.SelectedItem -notmatch '\(PID (\d+)\)'){ $gameS
 $setNormal.Add_Click({if($gameList.SelectedItem -notmatch '\(PID (\d+)\)'){ $gameStatus.Text="Select a running process first.";return };$pidGame=[int]$Matches[1];try{$pr=Get-Process -Id $pidGame -ErrorAction Stop;$pr.PriorityClass=[System.Diagnostics.ProcessPriorityClass]::Normal;$gameStatus.Text="$($pr.ProcessName) restored to Normal priority.";Log "Restored Normal priority for $($pr.ProcessName) PID $pidGame"}catch{$gameStatus.Text="Could not restore priority: $($_.Exception.Message)"}})
 $refreshGames.PerformClick()
 
-# Process Lowering: temporary per-process priority changes only. Never terminate or modify Windows system services.
+# Process Lowering uses temporary priority changes only; it never terminates processes.
 $processTitle=New-Object Windows.Forms.Label;$processTitle.Text='PROCESS LOWERING';$processTitle.Location=[Drawing.Point]::new(24,22);$processTitle.Size=[Drawing.Size]::new(760,36)
 $processTitle.Font=New-Object Drawing.Font('Segoe UI',18,[Drawing.FontStyle]::Bold);$processTitle.ForeColor=[Drawing.Color]::FromArgb(255,112,54);$processTab.Controls.Add($processTitle)
 $processHelp=New-Object Windows.Forms.Label;$processHelp.Text='Select a running user application and lower its scheduling priority temporarily. Below Normal does not stop a process or free RAM; it simply gives it less CPU scheduling preference. The setting resets when the process closes. Avoid Windows processes and services.'
