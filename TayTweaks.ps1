@@ -250,27 +250,32 @@ function RestorePoint {
  catch {Log "Restore point unavailable: $($_.Exception.Message)";return $false}
 }
 function ConfirmTayDialog([string]$title,[string]$message,[string]$yesText="Yes",[string]$noText="No") {
- $dlg=New-Object Windows.Forms.Form;$dlg.Text=$title;$dlg.Size=[Drawing.Size]::new(520,270);$dlg.MinimumSize=$dlg.Size
- $dlg.StartPosition="CenterParent";$dlg.FormBorderStyle="None";$dlg.BackColor=[Drawing.Color]::FromArgb(17,17,21)
- $dlg.ForeColor=[Drawing.Color]::FromArgb(240,242,247);$dlg.ShowInTaskbar=$false;$dlg.Opacity=0
- $accent=[Drawing.Color]::FromArgb(255,112,54)
+ # Pull colors from the active app theme so modal windows never use a separate hard-coded palette.
+ $accent=[Drawing.ColorTranslator]::FromHtml($script:Themes[$script:ThemeName])
+ $light=$script:ThemeName -in @('Light','Pure White')
+ $base=if($light){[Drawing.Color]::FromArgb(244,246,252)}else{[Drawing.Color]::FromArgb(12,11,21)}
+ $surface=if($light){[Drawing.Color]::White}else{[Drawing.Color]::FromArgb(21,21,35)}
+ $fg=if($light){[Drawing.Color]::FromArgb(29,35,50)}else{[Drawing.Color]::FromArgb(240,241,250)}
+ $muted=if($light){[Drawing.Color]::FromArgb(90,99,120)}else{[Drawing.Color]::FromArgb(159,165,189)}
+ $dlg=New-Object Windows.Forms.Form;$dlg.Text=$title;$dlg.ClientSize=[Drawing.Size]::new(520,270);$dlg.MinimumSize=[Drawing.Size]::new(520,270)
+ $dlg.StartPosition="CenterParent";$dlg.FormBorderStyle="None";$dlg.BackColor=$base
+ $dlg.ForeColor=$fg;$dlg.ShowInTaskbar=$false;$dlg.ShowIcon=$false;$dlg.Opacity=0;$dlg.KeyPreview=$true
  $bar=New-Object Windows.Forms.Panel;$bar.Dock="Top";$bar.Height=5;$bar.BackColor=$accent;$dlg.Controls.Add($bar)
- $heading=New-Object Windows.Forms.Label;$heading.Text=$title.ToUpper();$heading.Location=[Drawing.Point]::new(26,24);$heading.Size=[Drawing.Size]::new(460,32)
+ $heading=New-Object Windows.Forms.Label;$heading.Text=$title.ToUpper();$heading.Location=[Drawing.Point]::new(26,24);$heading.Size=[Drawing.Size]::new(468,32)
  $heading.Font=New-Object Drawing.Font("Segoe UI",14,[Drawing.FontStyle]::Bold);$heading.ForeColor=$accent;$dlg.Controls.Add($heading)
  $body=New-Object Windows.Forms.TextBox;$body.Text=$message;$body.Location=[Drawing.Point]::new(28,68);$body.Size=[Drawing.Size]::new(464,112)
- $body.Multiline=$true;$body.ReadOnly=$true;$body.ScrollBars="Vertical";$body.BorderStyle="None"
- $body.BackColor=[Drawing.Color]::FromArgb(17,17,21);$body.Font=New-Object Drawing.Font("Segoe UI",10)
- $body.ForeColor=[Drawing.Color]::FromArgb(220,222,230);$dlg.Controls.Add($body)
- $yes=New-Object Windows.Forms.Button;$yes.Text=$yesText;$yes.Size=[Drawing.Size]::new(190,38);$yes.Location=[Drawing.Point]::new(112,210)
- $yes.FlatStyle="Flat";$yes.FlatAppearance.BorderSize=0;$yes.BackColor=$accent;$yes.ForeColor=[Drawing.Color]::FromArgb(18,18,20)
- $yes.Font=New-Object Drawing.Font("Segoe UI",9,[Drawing.FontStyle]::Bold);$yes.DialogResult=[Windows.Forms.DialogResult]::Yes;$dlg.Controls.Add($yes)
- $no=New-Object Windows.Forms.Button;$no.Text=$noText;$no.Size=[Drawing.Size]::new(150,38);$no.Location=[Drawing.Point]::new(314,210)
- $no.FlatStyle="Flat";$no.FlatAppearance.BorderColor=[Drawing.Color]::FromArgb(75,75,85);$no.BackColor=[Drawing.Color]::FromArgb(35,35,42)
- $no.ForeColor=[Drawing.Color]::White;$no.DialogResult=[Windows.Forms.DialogResult]::No;$dlg.Controls.Add($no)
+ $body.Multiline=$true;$body.ReadOnly=$true;$body.ScrollBars="Vertical";$body.BorderStyle="None";$body.TabStop=$false
+ $body.BackColor=$base;$body.Font=New-Object Drawing.Font("Segoe UI",10);$body.ForeColor=$fg;$dlg.Controls.Add($body)
+ $footer=New-Object Windows.Forms.Panel;$footer.Location=[Drawing.Point]::new(0,194);$footer.Size=[Drawing.Size]::new(520,76);$footer.BackColor=$surface;$dlg.Controls.Add($footer)
+ $yes=New-Object Windows.Forms.Button;$yes.Text=$yesText;$yes.Size=[Drawing.Size]::new(190,38);$yes.Location=[Drawing.Point]::new(112,18)
+ $yes.FlatStyle="Flat";$yes.FlatAppearance.BorderSize=0;$yes.BackColor=$accent;$yes.ForeColor=if($light){[Drawing.Color]::White}else{[Drawing.Color]::FromArgb(18,18,28)}
+ $yes.Font=New-Object Drawing.Font("Segoe UI",9,[Drawing.FontStyle]::Bold);$yes.DialogResult=[Windows.Forms.DialogResult]::Yes;$footer.Controls.Add($yes)
+ $no=New-Object Windows.Forms.Button;$no.Text=$noText;$no.Size=[Drawing.Size]::new(150,38);$no.Location=[Drawing.Point]::new(314,18)
+ $no.FlatStyle="Flat";$no.FlatAppearance.BorderColor=$muted;$no.BackColor=$surface;$no.ForeColor=$fg;$no.DialogResult=[Windows.Forms.DialogResult]::No;$footer.Controls.Add($no)
  $dlg.AcceptButton=$yes;$dlg.CancelButton=$no
  $fade=New-Object Windows.Forms.Timer;$fade.Interval=15
- $fade.Add_Tick({$dlg.Opacity=[Math]::Min(1.0,$dlg.Opacity+0.12);if($dlg.Opacity -ge 1){$fade.Stop()}})
- $dlg.Add_Shown({$fade.Start()})
+ $fade.Add_Tick({$dlg.Opacity=[Math]::Min(1.0,$dlg.Opacity+0.15);if($dlg.Opacity -ge 1){$fade.Stop()}})
+ $dlg.Add_Shown({$dlg.Activate();$fade.Start()})
  try{$result=$dlg.ShowDialog($form);return ($result -eq [Windows.Forms.DialogResult]::Yes)}
  finally{$fade.Stop();$fade.Dispose();$dlg.Dispose()}
 }
@@ -296,9 +301,27 @@ public static class TayWindowNative {
 $form.FormBorderStyle=[Windows.Forms.FormBorderStyle]::None
 $form.Padding=New-Object Windows.Forms.Padding(1)
 $form.KeyPreview=$true
+$script:TayWindowIsMaximized=$false
+$script:TayRestoreBounds=$null
+function SetTayMaximized([bool]$maximize) {
+ if($maximize -eq $script:TayWindowIsMaximized){return}
+ if($maximize){
+  $script:TayRestoreBounds=$form.Bounds
+  $screen=[Windows.Forms.Screen]::FromControl($form)
+  $form.Bounds=$screen.WorkingArea
+  $script:TayWindowIsMaximized=$true
+ }else{
+  $script:TayWindowIsMaximized=$false
+  if($script:TayRestoreBounds -and $script:TayRestoreBounds.Width -ge $form.MinimumSize.Width -and $script:TayRestoreBounds.Height -ge $form.MinimumSize.Height){$form.Bounds=$script:TayRestoreBounds}
+  else{$form.Size=[Drawing.Size]::new(1150,835);$form.StartPosition='CenterScreen'}
+  $script:TayRestoreBounds=$null
+ }
+ SetTayWindowCorners
+ if($resizeGrip){$resizeGrip.Visible=(-not $script:TayWindowIsMaximized)}
+}
 function SetTayWindowCorners {
- if(-not $form.IsHandleCreated){return}
- $radius=if($form.WindowState -eq [Windows.Forms.FormWindowState]::Maximized){0}else{12}
+ if(-not $form.IsHandleCreated -or $form.WindowState -eq [Windows.Forms.FormWindowState]::Minimized){return}
+ $radius=if($script:TayWindowIsMaximized){0}else{12}
  if($form.Width -le 20 -or $form.Height -le 20){return}
  $path=New-Object Drawing.Drawing2D.GraphicsPath
  if($radius -le 0){$path.AddRectangle([Drawing.Rectangle]::new(0,0,$form.Width,$form.Height))}else{
@@ -314,7 +337,7 @@ $form.Add_Resize({SetTayWindowCorners})
 $script:TayDragWindow={
  param($sender,$e)
  if($e.Button -ne [Windows.Forms.MouseButtons]::Left){return}
- if($form.WindowState -eq [Windows.Forms.FormWindowState]::Maximized){return}
+ if($script:TayWindowIsMaximized){return}
  [void][TayWindowNative]::ReleaseCapture()
  [void][TayWindowNative]::SendMessage($form.Handle,0xA1,[IntPtr]2,[IntPtr]::Zero)
 }
@@ -335,17 +358,14 @@ function AddTayCaptionButton([string]$action,[string]$glyph,[int]$fromRight) {
  $btn.TabStop=$true
  $btn.Add_MouseEnter({
   if($this.Name -eq 'TayFrameClose'){$this.BackColor=[Drawing.Color]::FromArgb(232,61,67)}
-  else{$this.BackColor=[Drawing.Color]::FromArgb(53,49,72)}
+  else{$this.BackColor=$surface}
  })
  $btn.Add_MouseLeave({$this.BackColor=$head.BackColor})
  $btn.Add_Click({
   switch($this.Name) {
    'TayFrameClose' {$form.Close()}
    'TayFrameMinimize' {$form.WindowState=[Windows.Forms.FormWindowState]::Minimized}
-   'TayFrameMaximize' {
-    if($form.WindowState -eq [Windows.Forms.FormWindowState]::Maximized){$form.WindowState=[Windows.Forms.FormWindowState]::Normal}
-    else{$form.WindowState=[Windows.Forms.FormWindowState]::Maximized}
-   }
+   'TayFrameMaximize' {SetTayMaximized (-not $script:TayWindowIsMaximized)}
   }
  })
  $head.Controls.Add($btn)
@@ -359,12 +379,15 @@ $frameMin=AddTayCaptionButton 'Minimize' ([string][char]0x2014) 141
 $frameMax=AddTayCaptionButton 'Maximize' ([string][char]0x25A1) 94
 $frameClose=AddTayCaptionButton 'Close' ([string][char]0x00D7) 47
 $form.Add_Resize({
- if($frameMax){$frameMax.Text=if($form.WindowState -eq [Windows.Forms.FormWindowState]::Maximized){[string][char]0x2750}else{[string][char]0x25A1}}
+ if($form.WindowState -eq [Windows.Forms.FormWindowState]::Minimized){return}
+ SetTayWindowCorners
+ if($frameMax){$frameMax.Text=if($script:TayWindowIsMaximized){[string][char]0x2750}else{[string][char]0x25A1}}
+ if($resizeGrip){$resizeGrip.Visible=(-not $script:TayWindowIsMaximized)}
 })
 $head.Add_MouseDown($script:TayDragWindow)
 $ttl.Add_MouseDown($script:TayDragWindow)
 $sub.Add_MouseDown($script:TayDragWindow)
-$head.Add_DoubleClick({if($form.WindowState -eq [Windows.Forms.FormWindowState]::Maximized){$form.WindowState=[Windows.Forms.FormWindowState]::Normal}else{$form.WindowState=[Windows.Forms.FormWindowState]::Maximized}})
+$head.Add_DoubleClick({SetTayMaximized (-not $script:TayWindowIsMaximized)})
 # Bottom-right resize grip, while respecting the window's MinimumSize.
 $resizeGrip=New-Object Windows.Forms.Panel;$resizeGrip.Size=[Drawing.Size]::new(19,19);$resizeGrip.Anchor='Bottom,Right';$resizeGrip.Location=[Drawing.Point]::new(($form.ClientSize.Width-21),($form.ClientSize.Height-21))
 $resizeGrip.Cursor=[Windows.Forms.Cursors]::SizeNWSE;$resizeGrip.BackColor=[Drawing.Color]::Transparent;$form.Controls.Add($resizeGrip);$resizeGrip.BringToFront()
@@ -786,6 +809,10 @@ function ApplyTheme {
  $muted=if($light){[Drawing.Color]::FromArgb(90,99,120)}else{[Drawing.Color]::FromArgb(159,165,189)}
  $form.BackColor=$base;$form.ForeColor=$fg
  $head.BackColor=$base;$nav.BackColor=$base;$ttl.ForeColor=$accent;$sub.ForeColor=$muted
+ foreach($caption in @($frameMin,$frameMax,$frameClose)){
+  if($caption){$caption.BackColor=$base;$caption.ForeColor=$fg;$caption.FlatAppearance.MouseOverBackColor=$surface}
+ }
+ if($frameMax){$frameMax.Text=if($script:TayWindowIsMaximized){[string][char]0x2750}else{[string][char]0x25A1}}
  foreach($page in @($tabs.TabPages)){$page.BackColor=$base;$page.ForeColor=$fg}
  function StyleTayControls($parent){
   foreach($control in @($parent.Controls)){
@@ -1143,7 +1170,7 @@ function SetTayDashboardLayout {
 }
 $usageTab.Add_SizeChanged({SetTayDashboardLayout})
 $usageTab.Add_Enter({SetTayDashboardLayout})
-$form.Add_Resize({if($tabs.SelectedTab -eq $usageTab){SetTayDashboardLayout}})
+# The Usage page already owns a SizeChanged handler; avoid a second expensive layout pass on every frame resize.
 $script:TayCardBorder={
  param($sender,$e)
  if($sender.Width -lt 16 -or $sender.Height -lt 16){return}
