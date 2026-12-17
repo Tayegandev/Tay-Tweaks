@@ -1,4 +1,4 @@
-# Tay Tweaks v9.0.1
+# Tay Tweaks v9.0.2
 
 **Windows Optimization & Gaming Utility**
 
@@ -13,6 +13,13 @@ Tay Tweaks v9 is a refinement of the original v8 PowerShell/WinForms application
 - Cleanup, diagnostics and network utilities
 - Theme selection, logs, registry snapshots and Undo
 - GitHub update-check infrastructure
+
+## v9.0.2 fixes
+
+- Reworked CPU and RAM monitoring to use native Windows system APIs first, with performance-counter fallbacks.
+- Added a Windows GPU Engine WMI provider path and a legacy performance-counter fallback.
+- GPU monitoring now reports unsupported driver/provider support explicitly instead of presenting fabricated values.
+- CPU and RAM readings no longer depend on Performance Counter registration being healthy.
 
 ## v9 improvements
 

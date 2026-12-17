@@ -1,5 +1,14 @@
 # Tay Tweaks — Changelog
 
+## v9.0.2 — Usage monitoring reliability
+- CPU usage now uses the native Windows `GetSystemTimes` API, with the Processor performance counter as a fallback.
+- RAM usage now uses `GlobalMemoryStatusEx`, with the Memory performance counter as a fallback.
+- GPU usage now checks the Windows GPU Engine WMI provider first and falls back to GPU Engine performance counters.
+- GPU values are marked unavailable when the installed driver does not expose a supported provider; no synthetic percentages are displayed.
+- Corrected GPU aggregation to use the busiest 3D engine rather than summing every engine instance.
+- Added diagnostic logging for monitoring initialization and read failures.
+
+
 ## v9.0.1 — UI stability patch
 - Confirmation and output windows inherit the selected app theme.
 - Custom maximize/restore uses the monitor working area and remembers the prior window bounds.

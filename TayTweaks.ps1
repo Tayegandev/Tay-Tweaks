@@ -736,15 +736,129 @@ function SetUsageReading([string]$key,[int]$value,[string]$description){
  $series=switch($key){'cpu'{'CPU'}'gpu'{'GPU'}'ram'{'RAM'}default{''}}
  if($series){$hist=$script:usageHistory[$series];[void]$hist.Add($value);if($hist.Count -gt 80){$hist.RemoveAt(0)}}
 }
-$script:cpuCounter=$null;$script:memCounter=$null;$script:gpuCounters=@();$script:totalMemoryGB=0.0
-try{$script:cpuCounter=[Diagnostics.PerformanceCounter]::new('Processor','% Processor Time','_Total');[void]$script:cpuCounter.NextValue()}catch{}
-try{$script:memCounter=[Diagnostics.PerformanceCounter]::new('Memory','Available MBytes');[void]$script:memCounter.NextValue()}catch{}
-try{$os0=Get-CimInstance Win32_OperatingSystem -ErrorAction Stop;$script:totalMemoryGB=[math]::Round(([double]$os0.TotalVisibleMemorySize/1MB),1)}catch{}
-try{$cat=[Diagnostics.PerformanceCounterCategory]::new('GPU Engine');foreach($inst in @($cat.GetInstanceNames() | Where-Object {$_ -match 'engtype_3D'})){try{$script:gpuCounters+=[Diagnostics.PerformanceCounter]::new('GPU Engine','Utilization Percentage',$inst)}catch{}}}catch{}
+# v9.0.2: prefer native Windows metrics so CPU/RAM do not depend on
+# optional Performance Counter registration. PerformanceCounter remains a fallback.
+$script:cpuCounter=$null;$script:memCounter=$null;$script:gpuCounters=@()
+$script:usageMetricsNativeReady=$false
+$script:gpuMetricErrorLogged=$false
+try {
+ Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class TayTweaksMetrics902 {
+ [StructLayout(LayoutKind.Sequential)]
+ private struct FILETIME { public uint Low; public uint High; public ulong Value { get { return ((ulong)High << 32) | Low; } } }
+ [DllImport("kernel32.dll", SetLastError=true)]
+ private static extern bool GetSystemTimes(out FILETIME idle, out FILETIME kernel, out FILETIME user);
+ [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Auto)]
+ private struct MEMORYSTATUSEX {
+  public uint dwLength; public uint dwMemoryLoad;
+  public ulong ullTotalPhys; public ulong ullAvailPhys;
+  public ulong ullTotalPageFile; public ulong ullAvailPageFile;
+  public ulong ullTotalVirtual; public ulong ullAvailVirtual;
+  public ulong ullAvailExtendedVirtual;
+ }
+ [DllImport("kernel32.dll", CharSet=CharSet.Auto, SetLastError=true)]
+ private static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX state);
+ private static ulong lastIdle, lastKernel, lastUser;
+ private static bool hasCpuSample;
+ public static double GetCpuPercent() {
+  FILETIME idle, kernel, user;
+  if (!GetSystemTimes(out idle, out kernel, out user)) return -1;
+  if (!hasCpuSample) { lastIdle=idle.Value; lastKernel=kernel.Value; lastUser=user.Value; hasCpuSample=true; return -1; }
+  ulong di=idle.Value-lastIdle, dk=kernel.Value-lastKernel, du=user.Value-lastUser;
+  lastIdle=idle.Value; lastKernel=kernel.Value; lastUser=user.Value;
+  ulong total=dk+du;
+  if (total==0 || di>total) return -1;
+  double busy=(double)(total-di)*100.0/(double)total;
+  return Math.Max(0.0,Math.Min(100.0,busy));
+ }
+ public static double[] GetMemory() {
+  MEMORYSTATUSEX m=new MEMORYSTATUSEX();
+  m.dwLength=(uint)Marshal.SizeOf(typeof(MEMORYSTATUSEX));
+  if (!GlobalMemoryStatusEx(ref m) || m.ullTotalPhys==0) return null;
+  double total=m.ullTotalPhys/1073741824.0;
+  double used=(m.ullTotalPhys-m.ullAvailPhys)/1073741824.0;
+  double pct=used*100.0/total;
+  return new double[] { Math.Max(0.0,Math.Min(100.0,pct)), used, total };
+ }
+}
+'@ -ErrorAction Stop | Out-Null
+ $script:usageMetricsNativeReady=$true
+ [void][TayTweaksMetrics902]::GetCpuPercent()
+} catch {
+ Log "Native usage metrics unavailable; using fallback counters. $($_.Exception.Message)"
+}
+try { $script:cpuCounter=[Diagnostics.PerformanceCounter]::new('Processor','% Processor Time','_Total'); [void]$script:cpuCounter.NextValue() } catch { Log "CPU fallback counter unavailable: $($_.Exception.Message)" }
+try { $script:memCounter=[Diagnostics.PerformanceCounter]::new('Memory','Available MBytes'); [void]$script:memCounter.NextValue() } catch { Log "Memory fallback counter unavailable: $($_.Exception.Message)" }
+try {
+ $cat=[Diagnostics.PerformanceCounterCategory]::new('GPU Engine')
+ foreach($inst in @($cat.GetInstanceNames() | Where-Object {$_ -match 'engtype_3D'})) {
+  try { $script:gpuCounters += [Diagnostics.PerformanceCounter]::new('GPU Engine','Utilization Percentage',$inst) } catch {}
+ }
+} catch { Log "GPU Performance Counter category unavailable: $($_.Exception.Message)" }
+
 function UpdateUsage {
- try{if($script:cpuCounter){$n=[int][math]::Max(0,[math]::Min(100,$script:cpuCounter.NextValue()));SetUsageReading 'cpu' $n "$n% processor load"}else{$usageLabels['cpu'].Text='Counter unavailable'}}catch{$usageLabels['cpu'].Text='Counter unavailable'}
- try{if($script:memCounter -and $script:totalMemoryGB -gt 0){$freeMB=[double]$script:memCounter.NextValue();$usedGB=[math]::Max(0,$script:totalMemoryGB-($freeMB/1024));$pct=[int][math]::Max(0,[math]::Min(100,(100*$usedGB/$script:totalMemoryGB)));SetUsageReading 'ram' $pct ("{0:N1} / {1:N1} GB used" -f $usedGB,$script:totalMemoryGB)}else{$usageLabels['ram'].Text='Counter unavailable'}}catch{$usageLabels['ram'].Text='Counter unavailable'}
- try{if($script:gpuCounters.Count -gt 0){$sum=0.0;foreach($c in $script:gpuCounters){try{$sum+=[math]::Max(0,$c.NextValue())}catch{}};$n=[int][math]::Max(0,[math]::Min(100,$sum));SetUsageReading 'gpu' $n "$n% 3D engine (approx.)"}else{$usageLabels['gpu'].Text='3D counter unavailable';$usageValues['gpu'].Text='N/A'}}catch{$usageLabels['gpu'].Text='3D counter unavailable';$usageValues['gpu'].Text='N/A'}
+ # CPU: native GetSystemTimes first, then the Windows Processor performance counter.
+ try {
+  $cpuPct=-1.0
+  if($script:usageMetricsNativeReady){$cpuPct=[TayTweaksMetrics902]::GetCpuPercent()}
+  if($cpuPct -lt 0 -and $script:cpuCounter){$cpuPct=[double]$script:cpuCounter.NextValue()}
+  if($cpuPct -ge 0 -and -not [double]::IsNaN($cpuPct) -and -not [double]::IsInfinity($cpuPct)){
+   $n=[int][math]::Round([math]::Max(0,[math]::Min(100,$cpuPct)))
+   SetUsageReading 'cpu' $n "$n% processor load"
+  } else { $usageLabels['cpu'].Text='Sampling CPU…'; $usageValues['cpu'].Text='--%' }
+ } catch { $usageLabels['cpu'].Text='CPU reading unavailable'; $usageValues['cpu'].Text='N/A'; Log "CPU usage update: $($_.Exception.Message)" }
+
+ # RAM: GlobalMemoryStatusEx is independent of the optional Memory performance counter.
+ try {
+  $memory=$null
+  if($script:usageMetricsNativeReady){$memory=[TayTweaksMetrics902]::GetMemory()}
+  if($memory -and $memory.Count -ge 3){
+   $pct=[int][math]::Round([math]::Max(0,[math]::Min(100,[double]$memory[0])))
+   $usedGB=[double]$memory[1];$totalGB=[double]$memory[2]
+   SetUsageReading 'ram' $pct ("{0:N1} / {1:N1} GB used" -f $usedGB,$totalGB)
+  } elseif($script:memCounter) {
+   $os=Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
+   $totalGB=[double]$os.TotalVisibleMemorySize/1MB
+   $freeMB=[double]$script:memCounter.NextValue()
+   if($totalGB -le 0){throw 'Total physical memory could not be determined'}
+   $usedGB=[math]::Max(0,$totalGB-($freeMB/1024))
+   $pct=[int][math]::Round([math]::Max(0,[math]::Min(100,(100*$usedGB/$totalGB))))
+   SetUsageReading 'ram' $pct ("{0:N1} / {1:N1} GB used" -f $usedGB,$totalGB)
+  } else { throw 'Native memory API and Memory performance counter are unavailable' }
+ } catch { $usageLabels['ram'].Text='Memory reading unavailable';$usageValues['ram'].Text='N/A';Log "RAM usage update: $($_.Exception.Message)" }
+
+ # GPU: query the Windows GPU Engine provider first. Older drivers may not expose it;
+ # in that case use the existing GPU Engine counters and clearly report unsupported.
+ try {
+  $gpuPct=$null
+  try {
+   $gpuRows=@(Get-CimInstance -ClassName Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -ErrorAction Stop |
+    Where-Object { $_.Name -match 'engtype_3D' -and $null -ne $_.UtilizationPercentage })
+   if($gpuRows.Count -gt 0) {
+    # The busiest 3D engine is the most useful single-card utilization estimate;
+    # summing every engine can overstate total GPU load.
+    $gpuPct=[double](($gpuRows | Measure-Object -Property UtilizationPercentage -Maximum).Maximum)
+   }
+  } catch { if(-not $script:gpuMetricErrorLogged){Log "GPU WMI provider unavailable; trying GPU Engine counters. $($_.Exception.Message)";$script:gpuMetricErrorLogged=$true} }
+  if($null -eq $gpuPct -and $script:gpuCounters.Count -gt 0) {
+   $samples=@()
+   foreach($counter in $script:gpuCounters){try{$v=[double]$counter.NextValue();if(-not [double]::IsNaN($v) -and -not [double]::IsInfinity($v)){$samples+=$v}}catch{}}
+   if($samples.Count -gt 0){$gpuPct=($samples | Measure-Object -Maximum).Maximum}
+  }
+  if($null -ne $gpuPct) {
+   $n=[int][math]::Round([math]::Max(0,[math]::Min(100,[double]$gpuPct)))
+   SetUsageReading 'gpu' $n "$n% 3D engine (approx.)"
+  } else {
+   $usageLabels['gpu'].Text='GPU counter unsupported by driver'
+   $usageValues['gpu'].Text='N/A'
+   $script:usageAvailable['gpu']=$false
+  }
+ } catch {
+  $usageLabels['gpu'].Text='GPU reading unavailable';$usageValues['gpu'].Text='N/A';$script:usageAvailable['gpu']=$false
+  if(-not $script:gpuMetricErrorLogged){Log "GPU usage update: $($_.Exception.Message)";$script:gpuMetricErrorLogged=$true}
+ }
  if($tabs.SelectedTab -eq $usageTab){$usageChart.Invalidate()}
 }
 $script:usageSpecsLoaded=$false;$script:specJob=$null
@@ -999,7 +1113,7 @@ $themePicker=New-Object System.Windows.Forms.ComboBox;$themePicker.DropDownStyle
 $themePicker.Add_SelectedIndexChanged({$script:ThemeName=[string]$themePicker.SelectedItem;SaveTheme;ApplyTheme})
 PageLabel $settingsTab 'UPDATES / GITHUB' 24 162 | Out-Null
 $updateStatus=PageLabel $settingsTab 'Update status: Not checked' 24 205
-$script:AppVersion=[version]'9.0.1';$script:UpdateUrl='https://raw.githubusercontent.com/Tayegandev/Tay-Tweaks/main/latest.json';$script:UpdateBusy=$false
+$script:AppVersion=[version]'9.0.2';$script:UpdateUrl='https://raw.githubusercontent.com/Tayegandev/Tay-Tweaks/main/latest.json';$script:UpdateBusy=$false
 function CheckTayUpdates([bool]$showNoUpdates=$false){
  if($script:UpdateBusy){return};$script:UpdateBusy=$true
  try{
@@ -1013,12 +1127,12 @@ function CheckTayUpdates([bool]$showNoUpdates=$false){
   if(([string]$json.download_url) -notmatch '^https://github\.com/Tayegandev/Tay-Tweaks/releases/download/'){throw 'Update URL is not an approved GitHub release asset.'}
   $appExe=[System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
   if([IO.Path]::GetFileName($appExe) -ine 'TayTweaks.exe'){throw 'Automatic installation requires running the compiled TayTweaks.exe.'}
-  $helper=Join-Path (Split-Path $appExe) 'TayUpdater.ps1';if(-not(Test-Path $helper)){throw 'TayUpdater.ps1 missing beside TayTweaks.exe. Use the full release package.'}
+  $helper=Join-Path (Split-Path $appExe) 'TayUpdater.exe';if(-not(Test-Path -LiteralPath $helper)){throw 'TayUpdater.exe is missing beside TayTweaks.exe. Extract the complete release ZIP.'}
   $stage=Join-Path $env:TEMP ('TayTweaks-update-'+[guid]::NewGuid().ToString('N'));New-Item -ItemType Directory -Force -Path $stage|Out-Null
-  $download=Join-Path $stage 'TayTweaks.exe';$wc=New-Object System.Net.WebClient;$wc.Headers.Add('User-Agent','TayTweaks-Updater/6.0');$wc.DownloadFile([string]$json.download_url,$download);$wc.Dispose()
+  $download=Join-Path $stage 'TayTweaks.exe';$wc=New-Object System.Net.WebClient;$wc.Headers.Add('User-Agent','TayTweaks-Updater/9.0');$wc.DownloadFile([string]$json.download_url,$download);$wc.Dispose()
   $hash=(Get-FileHash -Algorithm SHA256 -LiteralPath $download).Hash;if($hash -ine ([string]$json.sha256).Trim()){throw 'SHA-256 mismatch. Update rejected.'}
-  $args='-NoProfile -ExecutionPolicy Bypass -File "'+$helper+'" -PidToWait '+$PID+' -Source "'+$download+'" -Destination "'+$appExe+'" -ExpectedHash '+$hash
-  Start-Process -FilePath 'powershell.exe' -ArgumentList $args -Verb RunAs -ErrorAction Stop
+  $args='-PidToWait '+$PID+' -Source "'+$download+'" -Destination "'+$appExe+'" -ExpectedHash '+$hash
+  Start-Process -FilePath $helper -ArgumentList $args -Verb RunAs -ErrorAction Stop
   $form.Close()
  }catch{$updateStatus.Text='Update check/install failed';Log "Updater: $($_.Exception.Message)";if($showNoUpdates){[System.Windows.Forms.MessageBox]::Show($_.Exception.Message,'Tay Tweaks Update','OK','Warning')|Out-Null}}
  finally{$script:UpdateBusy=$false}

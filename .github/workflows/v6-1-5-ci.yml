@@ -29,10 +29,10 @@ jobs:
           $all=[regex]::Matches($raw,'\bId\s*=\s*["''][^"'']+["'']')
           $new=[regex]::Matches($raw,'\bId\s*=\s*["'']t613_[^"'']+["'']')
           if($new.Count -ne 60){throw "Expected 60 v6.1.5 tweaks, found $($new.Count)"}
-          if($all.Count -ne 113){throw "Expected 113 tweak IDs, found $($all.Count)"}
+          if($all.Count -ne 156){throw "Expected 156 tweak IDs, found $($all.Count)"}
           $ids=@($all | ForEach-Object {$_.Value.Split('=')[1].Trim().Trim('"',"'")})
-          if(@($ids|Select-Object -Unique).Count -ne 113){throw 'Duplicate tweak ID detected'}
-          if($raw -notmatch '\$script:AppVersion=\[version\]''6\.1\.5'''){throw 'App version missing or incorrect'}
+          if(@($ids|Select-Object -Unique).Count -ne 156){throw 'Duplicate tweak ID detected'}
+          if($raw -notmatch '\$script:AppVersion=\[version\]''9\.0\.2'''){throw 'App version missing or incorrect'}
           Write-Host "Validated $($all.Count) unique tweak IDs and scripts."
       - name: Build EXE with PS2EXE
         shell: pwsh

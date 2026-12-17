@@ -1,7 +1,9 @@
-name: Build and publish Tay Tweaks
+name: Build and package Tay Tweaks
 on:
   workflow_dispatch:
   push:
+    branches:
+      - 'v9.0.2-usage-monitoring-fix'
     tags:
       - 'v*'
 permissions:
@@ -17,39 +19,70 @@ jobs:
           Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
           Install-Module ps2exe -Scope CurrentUser -Force
           Import-Module ps2exe
-      - name: Validate PowerShell syntax
+      - name: Validate source and tweak catalogue
         shell: pwsh
         run: |
-          $tokens = $null
-          $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path ./TayTweaks.ps1), [ref]$tokens, [ref]$errors) | Out-Null
-          if ($errors.Count -gt 0) {
-            $errors | ForEach-Object { Write-Error $_.ToString() }
-            throw "PowerShell parser found $($errors.Count) syntax error(s)."
+          $ErrorActionPreference='Stop'
+          foreach($path in @('./TayTweaks.ps1','./TayUpdater.ps1')) {
+            $tokens=$null;$errors=$null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $path),[ref]$tokens,[ref]$errors)
+            if($errors.Count -gt 0){$errors | ForEach-Object {Write-Host $_.ToString()};throw "PowerShell parser rejected $path"}
           }
-      - name: Build Windows EXE
+          $raw=Get-Content ./TayTweaks.ps1 -Raw
+          $all=[regex]::Matches($raw,'\bId\s*=\s*["''][^"'']+["'']')
+          $ids=@($all | ForEach-Object {$_.Value.Split('=')[1].Trim().Trim('"',"'")})
+          if($all.Count -ne 156){throw "Expected 156 tweak IDs, found $($all.Count)"}
+          if(@($ids|Select-Object -Unique).Count -ne 156){throw 'Duplicate tweak ID detected'}
+          if($raw -notmatch '\$script:AppVersion=\[version\]''9\.0\.2'''){throw 'App version must be 9.0.2'}
+          Write-Host "Validated $($all.Count) unique tweak IDs."
+      - name: Build main application and updater executables
         shell: pwsh
         run: |
-          if (!(Test-Path ./TayTweaks.ps1)) { throw 'TayTweaks.ps1 is missing from repository root' }
-          if (!(Test-Path ./TayUpdater.ps1)) { throw 'TayUpdater.ps1 is missing from repository root' }
-          Invoke-PS2EXE -inputFile ./TayTweaks.ps1 -outputFile ./TayTweaks.exe -noConsole -requireAdmin -iconFile ./TayTweaks.ico -title 'Tay Tweaks' -product 'Tay Tweaks' -version '9.0.0.0'
-          if (!(Test-Path ./TayTweaks.exe)) { throw 'EXE was not created' }
-      - name: Upload test artifact
+          $ErrorActionPreference='Stop'
+          Invoke-PS2EXE -inputFile ./TayTweaks.ps1 -outputFile ./TayTweaks.exe -noConsole -requireAdmin -iconFile ./TayTweaks.ico -title 'Tay Tweaks' -product 'Tay Tweaks' -version '9.0.2.0'
+          if(!(Test-Path ./TayTweaks.exe)){throw 'TayTweaks.exe was not created'}
+          Invoke-PS2EXE -inputFile ./TayUpdater.ps1 -outputFile ./TayUpdater.exe -noConsole -requireAdmin -iconFile ./TayTweaks.ico -title 'Tay Tweaks Updater' -product 'Tay Tweaks Updater' -version '9.0.2.0'
+          if(!(Test-Path ./TayUpdater.exe)){throw 'TayUpdater.exe was not created'}
+      - name: Create minimal ready-to-run ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $package=Join-Path $PWD 'package'
+          New-Item -ItemType Directory -Force -Path $package | Out-Null
+          Copy-Item ./TayTweaks.exe,./TayUpdater.exe -Destination $package
+          @'
+          TAY TWEAKS v9.0.2
+
+          1. Extract the entire ZIP to a folder.
+          2. Run TayTweaks.exe.
+          3. Approve the Windows Administrator prompt.
+
+          Keep TayUpdater.exe in the same folder as TayTweaks.exe.
+          The updater is used by the app to install verified GitHub updates.
+          No PowerShell scripts or development tools are required.
+          '@ | Set-Content (Join-Path $package 'README.txt') -Encoding UTF8
+          $zip=Join-Path $PWD 'TayTweaks-v9.0.2-Windows.zip'
+          Compress-Archive -Path (Join-Path $package '*') -DestinationPath $zip -Force
+          $entries=(Get-ChildItem $package -File | Select-Object -ExpandProperty Name)
+          if($entries -contains 'TayTweaks.ps1' -or $entries -contains 'TayUpdater.ps1'){throw 'Source scripts must not be included in the user ZIP'}
+          if(!(Test-Path $zip)){throw 'Release ZIP was not created'}
+          Get-FileHash ./TayTweaks.exe,./TayUpdater.exe,$zip -Algorithm SHA256 | Format-Table -AutoSize
+      - name: Upload ready-to-run ZIP artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TayTweaks-Windows
-          path: |
-            TayTweaks.exe
-            TayUpdater.ps1
-      - name: Publish stable release and manifest
+          name: TayTweaks-v9.0.2-ready-to-run
+          path: TayTweaks-v9.0.2-Windows.zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish GitHub release
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $version='${{ github.ref_name }}'.TrimStart('v')
+          $version='9.0.2'
           $hash=(Get-FileHash ./TayTweaks.exe -Algorithm SHA256).Hash
-          gh release create '${{ github.ref_name }}' ./TayTweaks.exe ./TayUpdater.ps1 --title "Tay Tweaks ${{ github.ref_name }}" --generate-notes
+          gh release create '${{ github.ref_name }}' ./TayTweaks-v9.0.2-Windows.zip ./TayTweaks.exe --title "Tay Tweaks ${{ github.ref_name }}" --generate-notes
           git fetch origin main
           git checkout main
           git config user.name 'github-actions[bot]'
