@@ -4,7 +4,7 @@
 
 ### UI and workflow
 - Preserved the original v8 PowerShell/WinForms application shell and navigation.
-- Reworked the Tweaks page into a responsive three-column card layout.
+- Reworked the Tweaks page into a responsive three-column rounded card layout with subtle theme-aware borders and hover feedback.
 - Added live search and category filters.
 - Kept the existing tweak catalogue, IDs, presets and saved selection compatibility.
 - Added 40 optional Universal / Extra Tweaks, all unchecked by default and kept out of the performance presets.
