@@ -22,7 +22,8 @@ Tay Tweaks v9 is a refinement of the original v8 PowerShell/WinForms application
 - Optional Windows System Restore point instead of making it a hard requirement
 - Registry snapshot remains automatic before applying changes
 - Restore-point failure can be bypassed only after a clear confirmation
-- Custom centered confirmation dialog with a subtle fade-in
+- Theme-matched confirmation and output windows that follow the selected app palette
+- Stabilized custom minimize/maximize behavior with saved restore bounds, monitor working-area handling and reduced duplicate resize passes
 - Undo reports individual registry restore failures instead of silently hiding them
 - PowerShell remains the main application language to avoid adding a runtime or unnecessary dependencies
 
