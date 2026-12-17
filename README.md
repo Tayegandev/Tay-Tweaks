@@ -17,6 +17,7 @@ Tay Tweaks v9 is a refinement of the original v8 PowerShell/WinForms application
 ## v9 improvements
 
 - Responsive three-column tweak cards with thin borders and clearer descriptions
+- Live tweak search and category filtering
 - Existing tweak IDs and saved selection compatibility preserved
 - Optional Windows System Restore point instead of making it a hard requirement
 - Registry snapshot remains automatic before applying changes
