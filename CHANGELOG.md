@@ -1,18 +1,24 @@
 # Tay Tweaks — Changelog
 
-## v4.5 — Upcoming
-### Planned
-- GitHub automatic update system
-- Improved tweak application reliability
-- Better permission and administrator handling
-- Improved error reporting
-- Improved update notifications
+## v9.0.0 — Development
 
-## v4.4 — Current
-### Features
-- Windows optimization tweaks
-- Gaming performance tweaks
-- CPU, RAM and GPU gauges
-- Restore point integration
-- Tweak application reporting
-- Rollback and logging support
+### UI and workflow
+- Preserved the original v8 PowerShell/WinForms application shell and navigation.
+- Reworked the Tweaks page into a responsive three-column card layout.
+- Kept the existing tweak catalogue, IDs, presets and saved selection compatibility.
+- Added a centered custom confirmation dialog with a subtle fade-in.
+- Made Windows System Restore point creation optional.
+- Kept the registry snapshot as the automatic rollback baseline.
+- Added an explicit confirmation if a requested restore point cannot be created.
+- Improved Undo reporting so registry restoration failures are visible.
+
+### Build
+- Updated executable version metadata to 9.0.0.0.
+- Added a PowerShell parser validation step to the Windows build workflow.
+- Kept PowerShell/WinForms as the main implementation to avoid unnecessary dependencies.
+
+## v8.1.1 — Previous baseline
+- Original Tay Tweaks shell, navigation and WinForms implementation.
+- Existing tweak catalogue, quick presets and per-tweak application reporting.
+- CPU, RAM and GPU monitoring.
+- Registry snapshot, rollback, logging and utility pages.
