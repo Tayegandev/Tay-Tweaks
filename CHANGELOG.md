@@ -1,5 +1,12 @@
 # Tay Tweaks — Changelog
 
+## v9.0.1 — UI stability patch
+- Confirmation and output windows inherit the selected app theme.
+- Custom maximize/restore uses the monitor working area and remembers the prior window bounds.
+- Minimize/restore avoids applying rounded window regions while minimized.
+- Removed duplicate resize-driven dashboard layout work to reduce random flicker and clipping.
+
+
 ## v9.0.0 — Development
 
 ### UI and workflow
