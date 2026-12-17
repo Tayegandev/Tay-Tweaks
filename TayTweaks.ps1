@@ -280,8 +280,14 @@ function ConfirmTayDialog([string]$title,[string]$message,[string]$yesText="Yes"
  finally{$fade.Stop();$fade.Dispose();$dlg.Dispose()}
 }
 function ShowOutput([string]$title,[string]$content) {
- $w=New-Object System.Windows.Forms.Form;$w.Text=$title;$w.Size=New-Object System.Drawing.Size(800,560);$w.StartPosition="CenterParent";$w.BackColor=[System.Drawing.Color]::FromArgb(8,8,10)
- $tb=New-Object System.Windows.Forms.TextBox;$tb.Multiline=$true;$tb.ReadOnly=$true;$tb.ScrollBars="Both";$tb.WordWrap=$false;$tb.Dock="Fill";$tb.Font=New-Object System.Drawing.Font("Consolas",9);$tb.BackColor=[System.Drawing.Color]::FromArgb(20,12,14);$tb.ForeColor=[System.Drawing.Color]::FromArgb(230,232,238);$tb.Text=$content;$w.Controls.Add($tb);[void]$w.ShowDialog($form)
+ $accent=[Drawing.ColorTranslator]::FromHtml($script:Themes[$script:ThemeName])
+ $light=$script:ThemeName -in @('Light','Pure White')
+ $base=if($light){[Drawing.Color]::FromArgb(244,246,252)}else{[Drawing.Color]::FromArgb(12,11,21)}
+ $surface=if($light){[Drawing.Color]::White}else{[Drawing.Color]::FromArgb(21,21,35)}
+ $fg=if($light){[Drawing.Color]::FromArgb(29,35,50)}else{[Drawing.Color]::FromArgb(240,241,250)}
+ $w=New-Object System.Windows.Forms.Form;$w.Text=$title;$w.Size=[Drawing.Size]::new(800,560);$w.MinimumSize=[Drawing.Size]::new(620,380);$w.StartPosition="CenterParent";$w.BackColor=$base;$w.ForeColor=$fg
+ $tb=New-Object System.Windows.Forms.TextBox;$tb.Multiline=$true;$tb.ReadOnly=$true;$tb.ScrollBars="Both";$tb.WordWrap=$false;$tb.Dock="Fill";$tb.Font=New-Object System.Drawing.Font("Consolas",9);$tb.BackColor=$surface;$tb.ForeColor=$fg;$tb.BorderStyle='FixedSingle';$tb.Text=$content;$w.Controls.Add($tb)
+ [void]$w.ShowDialog($form)
 }
 function RunOutput([string]$title,[string]$cmd) { try {$o=& powershell.exe -NoProfile -ExecutionPolicy Bypass -Command $cmd 2>&1|Out-String;ShowOutput $title $o} catch {ShowOutput $title $_.Exception.Message} }
 
@@ -305,17 +311,20 @@ $script:TayWindowIsMaximized=$false
 $script:TayRestoreBounds=$null
 function SetTayMaximized([bool]$maximize) {
  if($maximize -eq $script:TayWindowIsMaximized){return}
- if($maximize){
-  $script:TayRestoreBounds=$form.Bounds
-  $screen=[Windows.Forms.Screen]::FromControl($form)
-  $form.Bounds=$screen.WorkingArea
-  $script:TayWindowIsMaximized=$true
- }else{
-  $script:TayWindowIsMaximized=$false
-  if($script:TayRestoreBounds -and $script:TayRestoreBounds.Width -ge $form.MinimumSize.Width -and $script:TayRestoreBounds.Height -ge $form.MinimumSize.Height){$form.Bounds=$script:TayRestoreBounds}
-  else{$form.Size=[Drawing.Size]::new(1150,835);$form.StartPosition='CenterScreen'}
-  $script:TayRestoreBounds=$null
- }
+ $form.SuspendLayout()
+ try{
+  if($maximize){
+   $script:TayRestoreBounds=$form.Bounds
+   $script:TayWindowIsMaximized=$true
+   $screen=[Windows.Forms.Screen]::FromControl($form)
+   $form.Bounds=$screen.WorkingArea
+  }else{
+   $script:TayWindowIsMaximized=$false
+   if($script:TayRestoreBounds -and $script:TayRestoreBounds.Width -ge $form.MinimumSize.Width -and $script:TayRestoreBounds.Height -ge $form.MinimumSize.Height){$form.Bounds=$script:TayRestoreBounds}
+   else{$form.Size=[Drawing.Size]::new(1150,835);$form.StartPosition='CenterScreen'}
+   $script:TayRestoreBounds=$null
+  }
+ }finally{$form.ResumeLayout($true)}
  SetTayWindowCorners
  if($resizeGrip){$resizeGrip.Visible=(-not $script:TayWindowIsMaximized)}
 }
@@ -333,7 +342,6 @@ function SetTayWindowCorners {
  $old=$form.Region;$form.Region=New-Object Drawing.Region($path);$path.Dispose();if($old){$old.Dispose()}
 }
 $form.Add_Shown({SetTayWindowCorners})
-$form.Add_Resize({SetTayWindowCorners})
 $script:TayDragWindow={
  param($sender,$e)
  if($e.Button -ne [Windows.Forms.MouseButtons]::Left){return}
@@ -358,7 +366,7 @@ function AddTayCaptionButton([string]$action,[string]$glyph,[int]$fromRight) {
  $btn.TabStop=$true
  $btn.Add_MouseEnter({
   if($this.Name -eq 'TayFrameClose'){$this.BackColor=[Drawing.Color]::FromArgb(232,61,67)}
-  else{$this.BackColor=$surface}
+  else{$this.BackColor=$script:TayThemeSurface}
  })
  $btn.Add_MouseLeave({$this.BackColor=$head.BackColor})
  $btn.Add_Click({
@@ -807,6 +815,7 @@ function ApplyTheme {
  $surface=if($light){[Drawing.Color]::White}else{[Drawing.Color]::FromArgb(21,21,35)}
  $fg=if($light){[Drawing.Color]::FromArgb(29,35,50)}else{[Drawing.Color]::FromArgb(240,241,250)}
  $muted=if($light){[Drawing.Color]::FromArgb(90,99,120)}else{[Drawing.Color]::FromArgb(159,165,189)}
+ $script:TayThemeSurface=$surface
  $form.BackColor=$base;$form.ForeColor=$fg
  $head.BackColor=$base;$nav.BackColor=$base;$ttl.ForeColor=$accent;$sub.ForeColor=$muted
  foreach($caption in @($frameMin,$frameMax,$frameClose)){
