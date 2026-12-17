@@ -1,4 +1,4 @@
-# Tay Tweaks v9.0.0
+# Tay Tweaks v9.0.1
 
 **Windows Optimization & Gaming Utility**
 
